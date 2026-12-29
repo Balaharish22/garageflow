@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../utils/supabase';
+import { GarageFlowLogo } from './ui/GarageFlowLogo';
 
 const COOLDOWN_SECONDS = 60;
 const COOLDOWN_STORAGE_KEY = 'garageflow_auth_email_cooldown_until';
@@ -350,31 +351,10 @@ export function AuthScreen({
           <button
             type="button"
             onClick={onBackHome}
-            className="flex items-center gap-2.5 text-left rounded-md focus-visible:outline-white"
+            className="text-left rounded-md focus-visible:outline-white shrink-0"
             aria-label="Back to GarageFlow home"
           >
-            <svg
-              width="32"
-              height="32"
-              viewBox="0 0 32 32"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <rect width="32" height="32" rx="8" fill="#1D4ED8" />
-              <path
-                d="M9 19.5C9 15.9101 11.9101 13 15.5 13H21.5L18.5 10"
-                stroke="white"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="11.5" cy="21" r="2.2" fill="white" />
-              <circle cx="21" cy="21" r="2.2" fill="white" />
-            </svg>
-            <span className="text-lg font-bold tracking-tight whitespace-nowrap text-white">
-              GarageFlow
-            </span>
+            <GarageFlowLogo variant="on-dark" size="lg" />
           </button>
 
           {onBackHome && (

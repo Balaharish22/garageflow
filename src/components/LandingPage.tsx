@@ -11,6 +11,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { REPAIR_STATUSES } from '../types';
+import { GarageFlowLogo } from './ui/GarageFlowLogo';
 
 const HERO_WORKSHOP_IMAGE =
   '/src/assets/images/hero_motorcycle_workshop_1798554176457.jpg';
@@ -20,36 +21,6 @@ const FEATURE_TABLET_IMAGE =
 interface LandingPageProps {
   onGetStarted: () => void;
   onLogin: () => void;
-}
-
-function BrandMark() {
-  return (
-    <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
-      <svg
-        width="30"
-        height="30"
-        viewBox="0 0 32 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0"
-        aria-hidden="true"
-      >
-        <rect width="32" height="32" rx="8" fill="#1D4ED8" />
-        <path
-          d="M9 19.5C9 15.9101 11.9101 13 15.5 13H21.5L18.5 10"
-          stroke="white"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="11.5" cy="21" r="2.2" fill="white" />
-        <circle cx="21" cy="21" r="2.2" fill="white" />
-      </svg>
-      <span className="text-[17px] font-bold tracking-tight text-white">
-        GarageFlow
-      </span>
-    </span>
-  );
 }
 
 const SECONDARY_FEATURES = [
@@ -175,7 +146,7 @@ export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
             className="focus-visible:outline-white rounded-md shrink-0"
             aria-label="GarageFlow home"
           >
-            <BrandMark />
+            <GarageFlowLogo variant="on-dark" size="md" />
           </a>
 
           {/* Zone 2: Clean single-line text nav links (desktop) */}
@@ -584,7 +555,7 @@ export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 pb-10 border-b border-white/10">
             <div className="lg:col-span-5 space-y-3">
-              <BrandMark />
+              <GarageFlowLogo variant="on-dark" size="md" />
               <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
                 Workshop management software designed for motorcycle repair
                 garages in India. Track customers, vehicles, repair jobs,

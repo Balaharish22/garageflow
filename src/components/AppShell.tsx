@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageRoute } from '../types';
+import { GarageFlowLogo } from './ui/GarageFlowLogo';
 
 const OWNER_AVATAR_URL = '/src/assets/images/avatar_garage_owner_1798529571682.jpg';
 
@@ -68,36 +69,6 @@ const ROUTE_TITLES: Record<PageRoute, string> = {
   invoices: 'Invoices',
   profile: 'Workshop Profile',
 };
-
-function BrandLogo() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <svg
-        width="30"
-        height="30"
-        viewBox="0 0 32 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0"
-        aria-hidden="true"
-      >
-        <rect width="32" height="32" rx="8" fill="#1D4ED8" />
-        <path
-          d="M9 19.5C9 15.9101 11.9101 13 15.5 13H21.5L18.5 10"
-          stroke="white"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="11.5" cy="21" r="2.2" fill="white" />
-        <circle cx="21" cy="21" r="2.2" fill="white" />
-      </svg>
-      <span className="text-[17px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-        GarageFlow
-      </span>
-    </div>
-  );
-}
 
 function OwnerAvatar({ name }: { name: string }) {
   const [imgError, setImgError] = useState(false);
@@ -155,7 +126,7 @@ export function AppShell({
     <div className="flex flex-col h-full bg-navy-900 text-slate-200 select-none">
       {/* Brand header */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/10 shrink-0">
-        <BrandLogo />
+        <GarageFlowLogo variant="on-dark" size="md" />
         {isDrawer && (
           <button
             type="button"

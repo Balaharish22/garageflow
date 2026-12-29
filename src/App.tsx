@@ -23,6 +23,7 @@ import { JobFormModal } from './components/JobFormModal';
 import { JobDetailModal } from './components/JobDetailModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { Toast } from './components/ui/Toast';
+import { GarageFlowLogo } from './components/ui/GarageFlowLogo';
 
 type PublicView = 'landing' | 'login' | 'signup';
 
@@ -435,8 +436,9 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="flex items-center gap-2.5 text-sm text-slate-600">
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-4 px-4">
+        <GarageFlowLogo variant="on-light" size="md" />
+        <div className="flex items-center gap-2 text-sm text-slate-600">
           <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
           <span>Verifying login session...</span>
         </div>
