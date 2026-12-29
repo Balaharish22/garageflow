@@ -269,6 +269,7 @@ create table if not exists public.repair_jobs (
 create index if not exists idx_repair_jobs_workshop_id on public.repair_jobs(workshop_id);
 create index if not exists idx_repair_jobs_status on public.repair_jobs(workshop_id, status);
 create index if not exists idx_repair_jobs_created_at on public.repair_jobs(workshop_id, created_at desc);
+create index if not exists idx_repair_jobs_customer_date on public.repair_jobs(workshop_id, customer_id, created_at desc);
 
 drop trigger if exists trg_repair_jobs_updated_at on public.repair_jobs;
 create trigger trg_repair_jobs_updated_at

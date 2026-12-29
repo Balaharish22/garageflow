@@ -30,6 +30,7 @@ import {
   CloudDiagnostics,
   SchemaMissingError,
   UploadSummary,
+  WorkshopProfileRecord,
   dbDeleteCustomer,
   dbDeleteInvoice,
   dbDeleteJob,
@@ -262,6 +263,7 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<CloudDiagnostics | null>(null);
   const [pendingWriteCount, setPendingWriteCount] = useState(0);
+  const [serviceHistoryVersion, setServiceHistoryVersion] = useState(0);
 
   const [canImportLocal, setCanImportLocal] = useState(false);
   const [importingLocal, setImportingLocal] = useState(false);
@@ -270,6 +272,13 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
   const localSnapshotRef = useRef<GarageStoreData | null>(null);
   const loadedUserIdRef = useRef<string | null>(null);
   const requestIdRef = useRef(0);
+  const nextJobSequenceRef = useRef(1);
+
+  useEffect(() => {
+    if (data.nextJobSequence > nextJobSequenceRef.current) {
+      nextJobSequenceRef.current = data.nextJobSequence;
+    }
+  }, [data.nextJobSequence]);
 
   // Persist changes ONLY to the strictly isolated key for the active mode/user
   useEffect(() => {
@@ -335,6 +344,7 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
         .then(() => {
           if (reqUserId && loadedUserIdRef.current !== reqUserId) return;
           setLastSyncedAt(new Date().toISOString());
+          setServiceHistoryVersion((v) => v + 1);
           setCloudError(null);
           setPendingWriteCount((c) => {
             const next = Math.max(0, c - 1);
@@ -428,10 +438,12 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
 
         const isCloudEmpty = !hasWorkshopRecords(remoteData);
 
+        nextJobSequenceRef.current = Math.max(1, remoteData.nextJobSequence);
         setWorkshopId(ws.id);
         setData(remoteData);
         setCloudStatus('synced');
         setLastSyncedAt(new Date().toISOString());
+        setServiceHistoryVersion((v) => v + 1);
 
         if (!isCloudEmpty) {
           // Existing user with cloud data — prevent legacy offline records from being offered later
@@ -471,11 +483,13 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     if (!userId) {
       requestIdRef.current += 1;
       loadedUserIdRef.current = null;
+      nextJobSequenceRef.current = 1;
       setWorkshopId(null);
       setCloudStatus('offline');
       setCloudError(null);
       setLastSyncedAt(null);
       setPendingWriteCount(0);
+      setServiceHistoryVersion(0);
       setCanImportLocal(false);
       localSnapshotRef.current = null;
       setData(offlineMode ? loadOfflineData() : EMPTY_WORKSHOP_DATA);
@@ -485,11 +499,13 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     if (loadedUserIdRef.current === userId) return;
 
     // Immediately wipe previous user's in-memory records before fetching the new tenant
+    nextJobSequenceRef.current = 1;
     setWorkshopId(null);
     setData(EMPTY_WORKSHOP_DATA);
     setCloudError(null);
     setLastSyncedAt(null);
     setPendingWriteCount(0);
+    setServiceHistoryVersion(0);
     setCanImportLocal(false);
     localSnapshotRef.current = null;
 
@@ -693,8 +709,9 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
 
   const addJob = useCallback(
     (input: Omit<RepairJob, 'id' | 'createdAt' | 'updatedAt'>): RepairJob => {
-      const sequence = data.nextJobSequence;
+      const sequence = Math.max(data.nextJobSequence, nextJobSequenceRef.current);
       const nextSeq = sequence + 1;
+      nextJobSequenceRef.current = nextSeq;
       const createdJob: RepairJob = {
         id: generateJobId(sequence),
         customerId: input.customerId,
@@ -1024,6 +1041,33 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     [workshopId, runCloudWrite]
   );
 
+  const applyWorkshopProfile = useCallback((profile: WorkshopProfileRecord) => {
+    setData((prev) => {
+      if (
+        prev.workshopName === profile.workshopName &&
+        prev.ownerName === profile.ownerName &&
+        prev.workshopPhone === profile.phone &&
+        prev.workshopAddress === profile.address &&
+        prev.workshopEmail === (profile.email || prev.workshopEmail) &&
+        prev.workshopGst === (profile.gstNumber || prev.workshopGst)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        workshopName: profile.workshopName || prev.workshopName,
+        ownerName: profile.ownerName || prev.ownerName,
+        workshopPhone: profile.phone,
+        workshopAddress: profile.address,
+        workshopEmail: profile.email || prev.workshopEmail,
+        workshopGst: profile.gstNumber || prev.workshopGst,
+      };
+    });
+    if (profile.workshopId) {
+      setWorkshopId((prevId) => prevId || profile.workshopId);
+    }
+  }, []);
+
   const resetToSampleData = useCallback(() => {
     const seed = buildSeedData();
     setData(seed);
@@ -1046,6 +1090,7 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
   };
 
   return {
+    workshopId,
     workshopName: data.workshopName,
     ownerName: data.ownerName,
     workshopDetails,
@@ -1062,6 +1107,7 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     cloudLoading: cloudStatus === 'loading' || cloudStatus === 'syncing' || pendingWriteCount > 0,
     cloudError,
     lastSyncedAt,
+    serviceHistoryVersion,
     diagnostics,
     schemaMissing: cloudStatus === 'schema_missing',
     canImportLocal,
@@ -1094,6 +1140,7 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     saveInvoice,
     deleteInvoice,
     updateWorkshopDetails,
+    applyWorkshopProfile,
     resetToSampleData,
   };
 }

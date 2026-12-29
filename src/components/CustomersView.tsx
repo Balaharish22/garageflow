@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Bike,
   Edit2,
   MapPin,
@@ -11,16 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import { Customer, RepairJob, Vehicle } from '../types';
-import {
-  formatDateShort,
-  formatINR,
-  getStatusTextClass,
-  getTelHref,
-} from '../utils/format';
+import { formatDateShort, getTelHref } from '../utils/format';
+import { CustomerServiceHistory } from './CustomerServiceHistory';
 import { Modal } from './ui/Modal';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 
 interface CustomersViewProps {
+  userId: string;
+  workshopId: string | null;
+  serviceHistoryVersion: number;
   customers: Customer[];
   vehicles: Vehicle[];
   jobs: RepairJob[];
@@ -46,6 +46,9 @@ const EMPTY_FORM: FormState = {
 };
 
 export function CustomersView({
+  userId,
+  workshopId,
+  serviceHistoryVersion,
   customers,
   vehicles,
   jobs,
@@ -64,7 +67,13 @@ export function CustomersView({
   const [formError, setFormError] = useState<string | null>(null);
 
   const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null);
+  const [historyVehicleFilter, setHistoryVehicleFilter] = useState<string>('all');
   const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
+
+  const openCustomerProfile = (customerId: string) => {
+    setHistoryVehicleFilter('all');
+    setDetailCustomerId(customerId);
+  };
 
   const vehiclesByCustomer = useMemo(() => {
     const map = new Map<string, Vehicle[]>();
@@ -171,6 +180,303 @@ export function CustomersView({
   const deletingJobCount = deletingCustomer
     ? (jobsByCustomer.get(deletingCustomer.id) || []).length
     : 0;
+
+  if (detailCustomer) {
+    const custVehicles = vehiclesByCustomer.get(detailCustomer.id) || [];
+
+    return (
+      <div className="space-y-5">
+        {/* Back Breadcrumb */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setDetailCustomerId(null)}
+            className="min-h-[40px] px-2 -ml-2 text-sm font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 rounded-lg transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Customers</span>
+          </button>
+        </div>
+
+        {/* Customer Profile Card */}
+        <section className="border border-slate-200 rounded-xl bg-white overflow-hidden">
+          <div className="px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2.5">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 break-words">
+                  {detailCustomer.name}
+                </h1>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Customer since {formatDateShort(detailCustomer.createdAt)}
+                  <span aria-hidden="true"> · </span>
+                  <span className="font-mono tabular-nums">{custVehicles.length}</span>{' '}
+                  {custVehicles.length === 1 ? 'vehicle' : 'vehicles'}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-5 gap-y-1.5 text-sm">
+                <a
+                  href={getTelHref(detailCustomer.phone)}
+                  className="inline-flex items-center gap-2 font-mono tabular-nums font-medium text-brand-600 hover:underline w-fit"
+                >
+                  <Phone className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{detailCustomer.phone}</span>
+                </a>
+                <p className="inline-flex items-start gap-2 text-slate-600">
+                  <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                  <span>{detailCustomer.address}</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openEditModal(detailCustomer)}
+                className="min-h-[42px] sm:min-h-[40px] px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Edit2 className="w-4 h-4" />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeletingCustomer(detailCustomer)}
+                className="min-h-[42px] sm:min-h-[40px] px-3 py-2 text-sm font-medium text-red-600 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-200 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onQuickNewJob(detailCustomer.id)}
+                className="min-h-[42px] sm:min-h-[40px] px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Wrench className="w-4 h-4" />
+                <span>New Job</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Registered Vehicles Strip */}
+          <div className="border-t border-slate-200 px-4 sm:px-6 py-4 bg-slate-50/40">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Registered Vehicles ({custVehicles.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => onQuickAddVehicle(detailCustomer.id)}
+                className="min-h-[36px] px-2 text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Vehicle</span>
+              </button>
+            </div>
+
+            {custVehicles.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No motorcycles linked to this customer yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-200/80 border-t border-b border-slate-200/80">
+                {custVehicles.map((v) => {
+                  const isFiltered = historyVehicleFilter === v.id;
+                  return (
+                    <div
+                      key={v.id}
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Bike className="w-4 h-4 text-slate-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {v.brand} {v.model}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            <span className="font-mono tabular-nums">
+                              {v.registrationNumber}
+                            </span>
+                            <span> · </span>
+                            <span>{v.type}</span>
+                            {v.year ? ` · ${v.year}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 pl-6 sm:pl-0 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHistoryVehicleFilter(isFiltered ? 'all' : v.id)
+                          }
+                          className={`text-xs font-medium py-1 whitespace-nowrap transition-colors ${
+                            isFiltered
+                              ? 'text-navy-900 underline underline-offset-4'
+                              : 'text-slate-600 hover:text-brand-600'
+                          }`}
+                        >
+                          {isFiltered ? 'Showing History' : 'Filter History'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQuickNewJob(detailCustomer.id, v.id)}
+                          className="text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline py-1 whitespace-nowrap"
+                        >
+                          Log Job
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Live Supabase Customer Service History Section */}
+        <CustomerServiceHistory
+          userId={userId}
+          workshopId={workshopId}
+          customerId={detailCustomer.id}
+          customerName={detailCustomer.name}
+          refreshVersion={serviceHistoryVersion}
+          selectedVehicleId={historyVehicleFilter}
+          onChangeVehicleId={setHistoryVehicleFilter}
+          knownVehicles={custVehicles}
+          onOpenJobDetail={onOpenJobDetail}
+          onQuickNewJob={onQuickNewJob}
+        />
+
+        {/* Shared Add / Edit Customer Modal */}
+        <Modal
+          open={formOpen}
+          onClose={() => setFormOpen(false)}
+          title={editingCustomer ? 'Edit Customer' : 'Add Customer'}
+          subtitle={
+            editingCustomer
+              ? `Update contact details for ${editingCustomer.name}`
+              : 'Save a new customer profile for your workshop'
+          }
+          footer={
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setFormOpen(false)}
+                className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="customer-form-profile"
+                className="min-h-[44px] sm:min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 active:bg-brand-800 rounded-lg transition-colors"
+              >
+                {editingCustomer ? 'Save Changes' : 'Save Customer'}
+              </button>
+            </div>
+          }
+        >
+          <form id="customer-form-profile" onSubmit={handleSubmit} className="space-y-4">
+            {formError && (
+              <div className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                {formError}
+              </div>
+            )}
+            <div>
+              <label
+                htmlFor="cust-prof-name"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Full Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="cust-prof-name"
+                type="text"
+                value={form.name}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, name: e.target.value }));
+                  setFormError(null);
+                }}
+                placeholder="e.g. Rohan Mehta"
+                autoFocus
+                className="w-full min-h-[44px] px-3.5 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="cust-prof-phone"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Phone Number <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="cust-prof-phone"
+                type="tel"
+                value={form.phone}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, phone: e.target.value }));
+                  setFormError(null);
+                }}
+                placeholder="+91 98450 12345"
+                className="w-full min-h-[44px] px-3.5 py-2 border border-slate-300 rounded-lg text-sm font-mono tabular-nums text-slate-900 placeholder:text-slate-400 placeholder:font-sans focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="cust-prof-address"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Address <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="cust-prof-address"
+                rows={3}
+                value={form.address}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, address: e.target.value }));
+                  setFormError(null);
+                }}
+                placeholder="House/flat no., area, city"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15 resize-none"
+              />
+            </div>
+          </form>
+        </Modal>
+
+        {/* Delete Customer Confirmation */}
+        <ConfirmDialog
+          open={Boolean(deletingCustomer)}
+          onClose={() => setDeletingCustomer(null)}
+          onConfirm={() => {
+            if (deletingCustomer) {
+              const idToDelete = deletingCustomer.id;
+              const nameToDelete = deletingCustomer.name;
+              onDeleteCustomer(idToDelete);
+              if (detailCustomerId === idToDelete) {
+                setDetailCustomerId(null);
+              }
+              onNotify(`Deleted ${nameToDelete}`);
+            }
+          }}
+          title="Delete Customer"
+          description={
+            deletingCustomer
+              ? `Are you sure you want to delete ${deletingCustomer.name}?${
+                  deletingVehicleCount > 0 || deletingJobCount > 0
+                    ? ` This will also remove ${deletingVehicleCount} linked ${
+                        deletingVehicleCount === 1 ? 'vehicle' : 'vehicles'
+                      } and ${deletingJobCount} repair ${
+                        deletingJobCount === 1 ? 'job' : 'jobs'
+                      }.`
+                    : ' This action cannot be undone.'
+                }`
+              : ''
+          }
+          confirmLabel="Delete Customer"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -281,7 +587,7 @@ export function CustomersView({
                         <td className="py-3.5 pl-5 pr-3">
                           <button
                             type="button"
-                            onClick={() => setDetailCustomerId(customer.id)}
+                            onClick={() => openCustomerProfile(customer.id)}
                             className="font-semibold text-slate-900 hover:text-brand-600 text-left"
                           >
                             {customer.name}
@@ -350,7 +656,7 @@ export function CustomersView({
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setDetailCustomerId(customer.id)}
+                        onClick={() => openCustomerProfile(customer.id)}
                         className="text-left flex-1 min-w-0"
                       >
                         <p className="text-sm font-semibold text-slate-900 truncate">
@@ -503,193 +809,6 @@ export function CustomersView({
             />
           </div>
         </form>
-      </Modal>
-
-      {/* Customer Detail Modal */}
-      <Modal
-        open={Boolean(detailCustomer)}
-        onClose={() => setDetailCustomerId(null)}
-        title={detailCustomer?.name || 'Customer Details'}
-        subtitle={
-          detailCustomer ? `Customer since ${formatDateShort(detailCustomer.createdAt)}` : undefined
-        }
-        maxWidthClass="sm:max-w-xl"
-        footer={
-          detailCustomer ? (
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailCustomerId(null);
-                  setDeletingCustomer(detailCustomer);
-                }}
-                className="min-h-[42px] px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-              >
-                Delete
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const c = detailCustomer;
-                    setDetailCustomerId(null);
-                    openEditModal(c);
-                  }}
-                  className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const c = detailCustomer;
-                    setDetailCustomerId(null);
-                    onQuickNewJob(c.id);
-                  }}
-                  className="min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Wrench className="w-4 h-4" />
-                  <span>New Job</span>
-                </button>
-              </div>
-            </div>
-          ) : undefined
-        }
-      >
-        {detailCustomer && (() => {
-          const custVehicles = vehiclesByCustomer.get(detailCustomer.id) || [];
-          const custJobs = jobsByCustomer.get(detailCustomer.id) || [];
-          const totalSpent = custJobs.reduce((sum, j) => sum + j.repairCost, 0);
-
-          return (
-            <div className="space-y-6">
-              {/* Contact info */}
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2.5 text-slate-700">
-                  <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-                  <a
-                    href={getTelHref(detailCustomer.phone)}
-                    className="font-mono tabular-nums font-medium text-brand-600 hover:underline"
-                  >
-                    {detailCustomer.phone}
-                  </a>
-                </div>
-                <div className="flex items-start gap-2.5 text-slate-600">
-                  <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                  <span>{detailCustomer.address}</span>
-                </div>
-              </div>
-
-              {/* Linked Vehicles */}
-              <div className="pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Registered Vehicles ({custVehicles.length})
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = detailCustomer.id;
-                      setDetailCustomerId(null);
-                      onQuickAddVehicle(id);
-                    }}
-                    className="text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 py-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Vehicle</span>
-                  </button>
-                </div>
-
-                {custVehicles.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    No motorcycles linked to this customer yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-                    {custVehicles.map((v) => (
-                      <div
-                        key={v.id}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Bike className="w-4 h-4 text-slate-400 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 truncate">
-                              {v.brand} {v.model}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              <span className="font-mono tabular-nums">{v.registrationNumber}</span>
-                              <span> · </span>
-                              <span>{v.type}</span>
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDetailCustomerId(null);
-                            onQuickNewJob(detailCustomer.id, v.id);
-                          }}
-                          className="text-xs font-medium text-brand-600 hover:underline whitespace-nowrap shrink-0 py-1 px-2"
-                        >
-                          Log Job
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Repair History */}
-              <div className="pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Repair History ({custJobs.length})
-                  </h3>
-                  <span className="text-xs font-mono tabular-nums text-slate-600">
-                    Total {formatINR(totalSpent)}
-                  </span>
-                </div>
-
-                {custJobs.length === 0 ? (
-                  <p className="text-xs text-slate-500">No repair jobs logged yet.</p>
-                ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-                    {custJobs.map((j) => (
-                      <button
-                        key={j.id}
-                        type="button"
-                        onClick={() => {
-                          setDetailCustomerId(null);
-                          onOpenJobDetail(j.id);
-                        }}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 transition-colors"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-mono tabular-nums font-semibold text-brand-600">
-                            {j.id}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums font-semibold text-slate-900">
-                            {formatINR(j.repairCost)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-700 truncate">
-                          {j.problemDescription}
-                        </p>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {formatDateShort(j.createdAt)} ·{' '}
-                          <span className={`font-medium ${getStatusTextClass(j.status)}`}>
-                            {j.status}
-                          </span>
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
       </Modal>
 
       {/* Delete Customer Confirmation */}

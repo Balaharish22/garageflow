@@ -40,7 +40,8 @@ export type PageRoute =
   | 'customers'
   | 'vehicles'
   | 'payments'
-  | 'invoices';
+  | 'invoices'
+  | 'profile';
 
 export type PaymentMethod = 'Cash' | 'UPI' | 'Card';
 

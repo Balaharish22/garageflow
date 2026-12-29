@@ -18,6 +18,7 @@ import { VehiclesView } from './components/VehiclesView';
 import { JobsView } from './components/JobsView';
 import { PaymentsView } from './components/PaymentsView';
 import { InvoicesView } from './components/InvoicesView';
+import { WorkshopProfileView } from './components/WorkshopProfileView';
 import { JobFormModal } from './components/JobFormModal';
 import { JobDetailModal } from './components/JobDetailModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
@@ -37,6 +38,7 @@ const PROTECTED_PATHS = new Set([
   '/jobs',
   '/payments',
   '/invoices',
+  '/profile',
 ]);
 
 function resolveInitialPublicView(pathname: string): {
@@ -640,6 +642,9 @@ export default function App() {
 
             {activeRoute === 'customers' && (
               <CustomersView
+                userId={session.user.id}
+                workshopId={store.workshopId}
+                serviceHistoryVersion={store.serviceHistoryVersion}
                 customers={store.customers}
                 vehicles={store.vehicles}
                 jobs={store.jobs}
@@ -714,6 +719,15 @@ export default function App() {
                 onSaveInvoice={store.saveInvoice}
                 onDeleteInvoice={store.deleteInvoice}
                 onUpdateWorkshopDetails={store.updateWorkshopDetails}
+                onNotify={notify}
+              />
+            )}
+
+            {activeRoute === 'profile' && (
+              <WorkshopProfileView
+                userId={session.user.id}
+                userEmail={session.user.email || ''}
+                onProfileSaved={store.applyWorkshopProfile}
                 onNotify={notify}
               />
             )}

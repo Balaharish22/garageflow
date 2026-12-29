@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Store,
   Users,
   Wrench,
   X,
@@ -48,6 +49,7 @@ const NAV_ITEMS: {
   { id: 'vehicles', label: 'Vehicles', shortLabel: 'Vehicles', icon: Bike },
   { id: 'payments', label: 'Payments', shortLabel: 'Payments', icon: IndianRupee },
   { id: 'invoices', label: 'Invoices', shortLabel: 'Invoices', icon: FileText },
+  { id: 'profile', label: 'Workshop Profile', shortLabel: 'Profile', icon: Store },
 ];
 
 const MOBILE_BOTTOM_ITEMS: PageRoute[] = [
@@ -64,6 +66,7 @@ const ROUTE_TITLES: Record<PageRoute, string> = {
   vehicles: 'Vehicles',
   payments: 'Payments',
   invoices: 'Invoices',
+  profile: 'Workshop Profile',
 };
 
 function BrandLogo() {
@@ -271,17 +274,22 @@ export function AppShell({
           </button>
         )}
 
-        <div className="flex items-center gap-3 pt-2 border-t border-white/10">
+        <button
+          type="button"
+          onClick={() => handleNavClick('profile')}
+          className="w-full flex items-center gap-3 pt-2 border-t border-white/10 text-left rounded-lg hover:bg-white/5 transition-colors px-1 py-1.5 -mx-1"
+          aria-label="Open Workshop Profile"
+        >
           <OwnerAvatar name={ownerName} />
           <div className="min-w-0">
             <p className="text-sm font-medium text-white truncate tracking-wide">
               {ownerName}
             </p>
             <p className="text-xs text-slate-400 truncate">
-              {userEmail || workshopName}
+              {workshopName || userEmail}
             </p>
           </div>
-        </div>
+        </button>
       </div>
     </div>
   );
@@ -324,9 +332,16 @@ export function AppShell({
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-[16px] font-semibold tracking-tight truncate">
-              {ROUTE_TITLES[activeRoute]}
-            </span>
+            <div className="min-w-0 leading-tight">
+              <span className="block text-[14px] font-semibold tracking-tight truncate">
+                {ROUTE_TITLES[activeRoute]}
+              </span>
+              {workshopName && (
+                <span className="block text-[11px] text-slate-300 truncate">
+                  {workshopName}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -360,9 +375,14 @@ export function AppShell({
         {/* Desktop Context Top Bar */}
         <header className="no-print hidden md:flex sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-8 items-center justify-between gap-6">
           <div className="flex items-center gap-2.5 text-sm min-w-0">
-            <span className="text-slate-500 font-medium whitespace-nowrap shrink-0">
-              {workshopName}
-            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="text-slate-700 hover:text-brand-600 font-semibold whitespace-nowrap shrink-0 transition-colors truncate max-w-[260px]"
+              title="Open Workshop Profile"
+            >
+              {workshopName || 'My Garage'}
+            </button>
             <span className="text-slate-300" aria-hidden="true">
               /
             </span>
@@ -446,7 +466,9 @@ export function AppShell({
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open all modules menu"
             className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
-              activeRoute === 'customers' || activeRoute === 'vehicles'
+              activeRoute === 'customers' ||
+              activeRoute === 'vehicles' ||
+              activeRoute === 'profile'
                 ? 'text-brand-600'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
@@ -454,7 +476,9 @@ export function AppShell({
             <Menu className="w-5 h-5" />
             <span
               className={`text-[11px] leading-none whitespace-nowrap ${
-                activeRoute === 'customers' || activeRoute === 'vehicles'
+                activeRoute === 'customers' ||
+                activeRoute === 'vehicles' ||
+                activeRoute === 'profile'
                   ? 'font-semibold'
                   : 'font-medium'
               }`}

@@ -11,7 +11,7 @@ import {
   VehicleType,
   WorkshopDetails,
 } from '../types';
-import { getTodayISO } from './format';
+import { derivePaymentStatus, getTodayISO } from './format';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface SupabaseWorkshopRow {
@@ -900,3 +900,411 @@ export async function dbUpdateWorkshopDetails(
     .eq('id', wid);
   if (error) throw formatSupabaseError(error, 'Update workshop details failed');
 }
+
+// --- Workshop Profile (direct Supabase read/write, strictly scoped to active user's garage) ---
+
+export interface WorkshopProfileRecord {
+  workshopId: string;
+  ownerId: string;
+  workshopName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+  email: string;
+  gstNumber: string;
+  updatedAt: string | null;
+}
+
+export interface WorkshopProfileInput {
+  workshopName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+}
+
+async function verifyAuthenticatedUser(expectedUserId?: string): Promise<{
+  id: string;
+  email: string;
+}> {
+  const client = requireClient();
+  const { data, error } = await client.auth.getUser();
+  if (error || !data?.user) {
+    throw new CloudSyncError(
+      'Your login session has expired. Please sign in again to manage your workshop profile.',
+      error?.code || 'AUTH_REQUIRED'
+    );
+  }
+  if (expectedUserId && data.user.id !== expectedUserId) {
+    throw new CloudSyncError(
+      'Session mismatch detected. Please refresh and sign in again.',
+      'SESSION_MISMATCH'
+    );
+  }
+  return { id: data.user.id, email: data.user.email || '' };
+}
+
+function mapWorkshopProfileRow(row: Record<string, unknown>): WorkshopProfileRecord {
+  return {
+    workshopId: String(row.id || ''),
+    ownerId: String(row.owner_id || ''),
+    workshopName: String(row.name || ''),
+    ownerName: String(row.owner_name || ''),
+    phone: String(row.phone || ''),
+    address: String(row.address || ''),
+    email: String(row.email || ''),
+    gstNumber: String(row.gst_number || ''),
+    updatedAt: row.updated_at ? String(row.updated_at) : null,
+  };
+}
+
+export async function fetchWorkshopProfile(
+  expectedUserId: string
+): Promise<WorkshopProfileRecord> {
+  const user = await verifyAuthenticatedUser(expectedUserId);
+  const ws = await getOrCreateWorkshop(user.id, user.email);
+  const client = requireClient();
+
+  const { data: freshRow, error } = await client
+    .from('workshops')
+    .select('id, owner_id, name, owner_name, phone, address, email, gst_number, updated_at')
+    .eq('id', ws.id)
+    .single();
+
+  if (error) {
+    throw formatSupabaseError(error, 'Load workshop profile failed');
+  }
+
+  return mapWorkshopProfileRow(freshRow as Record<string, unknown>);
+}
+
+export async function saveWorkshopProfile(
+  expectedUserId: string,
+  workshopId: string,
+  input: WorkshopProfileInput
+): Promise<WorkshopProfileRecord> {
+  const user = await verifyAuthenticatedUser(expectedUserId);
+  const wid = requireWorkshopId(workshopId);
+  const client = requireClient();
+
+  const workshopName = input.workshopName.trim();
+  const ownerName = input.ownerName.trim();
+  const phone = input.phone.trim();
+  const address = input.address.trim();
+
+  if (!workshopName) {
+    throw new CloudSyncError('Workshop Name is required.');
+  }
+  if (!ownerName) {
+    throw new CloudSyncError('Owner Name is required.');
+  }
+
+  const { data: updated, error } = await client
+    .from('workshops')
+    .update({
+      name: workshopName,
+      owner_name: ownerName,
+      phone,
+      address,
+    })
+    .eq('id', wid)
+    .select('id, owner_id, name, owner_name, phone, address, email, gst_number, updated_at')
+    .single();
+
+  if (error) {
+    throw formatSupabaseError(error, 'Save workshop profile failed');
+  }
+
+  if (!updated) {
+    throw new CloudSyncError(
+      'Unable to update this workshop profile. You may not have permission for this garage.'
+    );
+  }
+
+  // Keep optional public.profiles row in sync (gracefully skips if schema not yet upgraded)
+  await ensureUserProfile(user.id, user.email, ownerName, wid);
+
+  return mapWorkshopProfileRow(updated as Record<string, unknown>);
+}
+
+// --- Customer Service History (direct Supabase read, strictly scoped to active workshop & customer) ---
+
+export interface ServiceHistoryFilters {
+  vehicleId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+export interface CustomerServiceHistoryItem {
+  jobId: string;
+  serviceDate: string; // YYYY-MM-DD (repair_jobs.created_at)
+  expectedDeliveryDate: string;
+  updatedAt: string;
+  vehicleId: string;
+  vehicleLabel: string;
+  vehicleRegistration: string;
+  vehicleType: VehicleType | null;
+  problemDescription: string;
+  notes: string;
+  totalBillAmount: number;
+  totalPaid: number;
+  balanceDue: number;
+  paymentStatus: PaymentStatus;
+  paymentCount: number;
+  lastPaymentMethod: PaymentMethod | null;
+  jobStatus: RepairStatus;
+  invoiceNumber: string | null;
+}
+
+export interface CustomerServiceHistorySummary {
+  totalServices: number;
+  totalBilled: number;
+  totalPaid: number;
+  totalBalanceDue: number;
+}
+
+export interface CustomerServiceHistoryResult {
+  customerExists: boolean;
+  vehicles: Vehicle[];
+  items: CustomerServiceHistoryItem[];
+  summary: CustomerServiceHistorySummary;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Fetches actual repair job service history for a single customer strictly inside
+ * the authenticated user's workshop. Deduplicates by job id and aggregates linked
+ * payments and invoices from Supabase so each repair job appears exactly once.
+ */
+export async function fetchCustomerServiceHistory(
+  expectedUserId: string,
+  workshopId: string,
+  customerId: string,
+  filters?: ServiceHistoryFilters
+): Promise<CustomerServiceHistoryResult> {
+  await verifyAuthenticatedUser(expectedUserId);
+  const wid = requireWorkshopId(workshopId);
+  const cid = (customerId || '').trim();
+  if (!cid) {
+    throw new CloudSyncError('Invalid customer ID.');
+  }
+
+  const client = requireClient();
+
+  // 1. Confirm customer exists inside this authenticated workshop (RLS enforced)
+  const { data: customerRow, error: custErr } = await client
+    .from('customers')
+    .select('id, workshop_id')
+    .eq('workshop_id', wid)
+    .eq('id', cid)
+    .maybeSingle();
+
+  if (custErr) {
+    throw formatSupabaseError(custErr, 'Load customer failed');
+  }
+  if (!customerRow || String(customerRow.workshop_id || '') !== wid) {
+    return {
+      customerExists: false,
+      vehicles: [],
+      items: [],
+      summary: { totalServices: 0, totalBilled: 0, totalPaid: 0, totalBalanceDue: 0 },
+    };
+  }
+
+  // 2. Load all vehicles belonging to this customer (for labels + vehicle filter options)
+  const { data: vehRows, error: vehErr } = await client
+    .from('vehicles')
+    .select('*')
+    .eq('workshop_id', wid)
+    .eq('customer_id', cid)
+    .order('created_at', { ascending: false });
+
+  if (vehErr) {
+    throw formatSupabaseError(vehErr, 'Load customer vehicles failed');
+  }
+
+  const vehicles = (vehRows || [])
+    .filter(
+      (r) =>
+        String(r.workshop_id || '') === wid &&
+        String(r.customer_id || '') === cid
+    )
+    .map(mapVehicleFromDb);
+  const vehicleById = new Map<string, Vehicle>();
+  vehicles.forEach((v) => vehicleById.set(v.id, v));
+
+  // 3. Query repair jobs strictly scoped to workshop_id + customer_id + optional filters
+  let jobsQuery = client
+    .from('repair_jobs')
+    .select('*')
+    .eq('workshop_id', wid)
+    .eq('customer_id', cid);
+
+  const vehicleFilter = (filters?.vehicleId || '').trim();
+  if (vehicleFilter && vehicleFilter !== 'all') {
+    jobsQuery = jobsQuery.eq('vehicle_id', vehicleFilter);
+  }
+  const dateFrom = (filters?.dateFrom || '').trim();
+  if (dateFrom && ISO_DATE_RE.test(dateFrom)) {
+    jobsQuery = jobsQuery.gte('created_at', dateFrom);
+  }
+  const dateTo = (filters?.dateTo || '').trim();
+  if (dateTo && ISO_DATE_RE.test(dateTo)) {
+    jobsQuery = jobsQuery.lte('created_at', dateTo);
+  }
+
+  const { data: jobRows, error: jobErr } = await jobsQuery
+    .order('created_at', { ascending: false })
+    .order('updated_at', { ascending: false });
+
+  if (jobErr) {
+    throw formatSupabaseError(jobErr, 'Load service history failed');
+  }
+
+  // Defense-in-depth tenant/customer filter + strict deduplication by job id
+  const uniqueJobs = new Map<string, RepairJob>();
+  (jobRows || []).forEach((row) => {
+    if (
+      String(row.workshop_id || '') !== wid ||
+      String(row.customer_id || '') !== cid
+    ) {
+      return;
+    }
+    const mapped = mapJobFromDb(row as Record<string, unknown>);
+    if (!uniqueJobs.has(mapped.id)) {
+      uniqueJobs.set(mapped.id, mapped);
+    }
+  });
+
+  const jobs = Array.from(uniqueJobs.values());
+  if (jobs.length === 0) {
+    return {
+      customerExists: true,
+      vehicles,
+      items: [],
+      summary: { totalServices: 0, totalBilled: 0, totalPaid: 0, totalBalanceDue: 0 },
+    };
+  }
+
+  const jobIds = jobs.map((j) => j.id);
+
+  // 4. Fetch linked payments and invoices for these exact job IDs inside this workshop
+  const [payRes, invRes] = await Promise.all([
+    client
+      .from('payments')
+      .select('*')
+      .eq('workshop_id', wid)
+      .in('job_id', jobIds)
+      .order('payment_date', { ascending: false }),
+    client
+      .from('invoices')
+      .select('id, workshop_id, job_id, invoice_number, total_amount, invoice_date, updated_at')
+      .eq('workshop_id', wid)
+      .in('job_id', jobIds)
+      .order('invoice_date', { ascending: false }),
+  ]);
+
+  if (payRes.error) {
+    throw formatSupabaseError(payRes.error, 'Load payment history failed');
+  }
+  if (invRes.error) {
+    throw formatSupabaseError(invRes.error, 'Load invoice references failed');
+  }
+
+  // Aggregate payments per job_id so multiple payment entries never duplicate a repair job row
+  const paymentAggByJob = new Map<
+    string,
+    { totalPaid: number; count: number; lastMethod: PaymentMethod | null }
+  >();
+  (payRes.data || []).forEach((row) => {
+    if (String(row.workshop_id || '') !== wid) return;
+    const jobId = String(row.job_id || '');
+    if (!uniqueJobs.has(jobId)) return;
+    const paid =
+      Math.max(0, Number(row.advance_payment) || 0) +
+      Math.max(0, Number(row.additional_payment) || 0);
+    const existing = paymentAggByJob.get(jobId);
+    const method = (row.method ? String(row.method) : null) as PaymentMethod | null;
+    if (existing) {
+      existing.totalPaid += paid;
+      existing.count += 1;
+    } else {
+      paymentAggByJob.set(jobId, {
+        totalPaid: paid,
+        count: 1,
+        lastMethod: method,
+      });
+    }
+  });
+
+  // Latest invoice per job_id (for display reference)
+  const latestInvoiceByJob = new Map<string, { invoiceNumber: string; totalAmount: number }>();
+  (invRes.data || []).forEach((row) => {
+    if (String(row.workshop_id || '') !== wid) return;
+    const jobId = String(row.job_id || '');
+    if (!uniqueJobs.has(jobId) || latestInvoiceByJob.has(jobId)) return;
+    const invNum = String(row.invoice_number || '').trim();
+    if (invNum) {
+      latestInvoiceByJob.set(jobId, {
+        invoiceNumber: invNum,
+        totalAmount: Math.max(0, Number(row.total_amount) || 0),
+      });
+    }
+  });
+
+  let totalBilled = 0;
+  let totalPaidSum = 0;
+  let totalBalanceDue = 0;
+
+  const items: CustomerServiceHistoryItem[] = jobs.map((job) => {
+    const vehicle = vehicleById.get(job.vehicleId);
+    const payAgg = paymentAggByJob.get(job.id);
+    const inv = latestInvoiceByJob.get(job.id);
+
+    const totalBillAmount = Math.max(0, Number(job.repairCost) || 0);
+    const totalPaid = Math.max(0, payAgg?.totalPaid || 0);
+    const balanceDue = Math.max(0, totalBillAmount - totalPaid);
+    const paymentStatus = derivePaymentStatus(totalBillAmount, totalPaid);
+
+    totalBilled += totalBillAmount;
+    totalPaidSum += totalPaid;
+    totalBalanceDue += balanceDue;
+
+    return {
+      jobId: job.id,
+      serviceDate: job.createdAt,
+      expectedDeliveryDate: job.expectedDeliveryDate,
+      updatedAt: job.updatedAt,
+      vehicleId: job.vehicleId,
+      vehicleLabel: vehicle
+        ? `${vehicle.brand} ${vehicle.model}`
+        : 'Vehicle record unavailable',
+      vehicleRegistration: vehicle?.registrationNumber || '—',
+      vehicleType: vehicle?.type ?? null,
+      problemDescription: job.problemDescription,
+      notes: job.notes || '',
+      totalBillAmount,
+      totalPaid,
+      balanceDue,
+      paymentStatus,
+      paymentCount: payAgg?.count || 0,
+      lastPaymentMethod: payAgg?.lastMethod ?? null,
+      jobStatus: job.status,
+      invoiceNumber: inv?.invoiceNumber ?? null,
+    };
+  });
+
+  return {
+    customerExists: true,
+    vehicles,
+    items,
+    summary: {
+      totalServices: items.length,
+      totalBilled,
+      totalPaid: totalPaidSum,
+      totalBalanceDue,
+    },
+  };
+}
+
+
