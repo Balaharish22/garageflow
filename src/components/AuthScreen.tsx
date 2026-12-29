@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Eye, EyeOff, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Clock,
+  Eye,
+  EyeOff,
+  Loader2,
+  MailCheck,
+  ShieldCheck,
+} from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../utils/supabase';
 
 const COOLDOWN_SECONDS = 60;
@@ -69,6 +77,9 @@ function parseSuggestedWaitSeconds(err: AuthErrorLike | null | undefined): numbe
 }
 
 interface AuthScreenProps {
+  initialMode?: 'signin' | 'signup';
+  onModeChange?: (mode: 'signin' | 'signup') => void;
+  onBackHome?: () => void;
   onAuthSuccess?: () => void;
   initialError?: string | null;
   initialNotice?: string | null;
@@ -80,12 +91,26 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({
+  initialMode = 'signin',
+  onModeChange,
+  onBackHome,
   onAuthSuccess,
   initialError,
   initialNotice,
   existingLocalCount,
 }: AuthScreenProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  const switchMode = (nextMode: 'signin' | 'signup') => {
+    setMode(nextMode);
+    setError(null);
+    setRateLimitWarning(null);
+    onModeChange?.(nextMode);
+  };
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [workshopName, setWorkshopName] = useState('');
@@ -244,6 +269,7 @@ export function AuthScreen({
             `Account created for ${trimmedEmail}. Please check your inbox and spam folder to confirm your email before signing in.`
           );
           setMode('signin');
+          onModeChange?.('signin');
         }
       }
     } catch (err) {
@@ -320,29 +346,47 @@ export function AuthScreen({
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       {/* Left dark navy brand panel (desktop) */}
       <div className="bg-navy-900 text-white px-6 py-8 lg:w-[44%] lg:min-h-screen lg:px-12 lg:py-14 flex flex-col justify-between">
-        <div className="flex items-center gap-2.5">
-          <svg
-            width="32"
-            height="32"
-            viewBox="0 0 32 32"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
+        <div className="flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="flex items-center gap-2.5 text-left rounded-md focus-visible:outline-white"
+            aria-label="Back to GarageFlow home"
           >
-            <rect width="32" height="32" rx="8" fill="#1D4ED8" />
-            <path
-              d="M9 19.5C9 15.9101 11.9101 13 15.5 13H21.5L18.5 10"
-              stroke="white"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="11.5" cy="21" r="2.2" fill="white" />
-            <circle cx="21" cy="21" r="2.2" fill="white" />
-          </svg>
-          <span className="text-lg font-bold tracking-tight whitespace-nowrap">
-            GarageFlow
-          </span>
+            <svg
+              width="32"
+              height="32"
+              viewBox="0 0 32 32"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <rect width="32" height="32" rx="8" fill="#1D4ED8" />
+              <path
+                d="M9 19.5C9 15.9101 11.9101 13 15.5 13H21.5L18.5 10"
+                stroke="white"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="11.5" cy="21" r="2.2" fill="white" />
+              <circle cx="21" cy="21" r="2.2" fill="white" />
+            </svg>
+            <span className="text-lg font-bold tracking-tight whitespace-nowrap text-white">
+              GarageFlow
+            </span>
+          </button>
+
+          {onBackHome && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="lg:hidden inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white whitespace-nowrap shrink-0 min-h-[36px]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Home</span>
+            </button>
+          )}
         </div>
 
         <div className="mt-8 lg:mt-0 space-y-4 max-w-md">
@@ -367,26 +411,34 @@ export function AuthScreen({
       {/* Right white form panel */}
       <div className="flex-1 flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-              {mode === 'signin' ? 'Sign in to GarageFlow' : 'Create workshop account'}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {mode === 'signin'
-                ? 'Access your synced workshop database'
-                : 'Start your private cloud workspace'}
-            </p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                {mode === 'signin' ? 'Sign in to GarageFlow' : 'Create workshop account'}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {mode === 'signin'
+                  ? 'Access your synced workshop database'
+                  : 'Start your private cloud workspace'}
+              </p>
+            </div>
+            {onBackHome && (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="hidden lg:inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap shrink-0 min-h-[32px]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Home</span>
+              </button>
+            )}
           </div>
 
           {/* Segmented Mode Toggle */}
           <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
             <button
               type="button"
-              onClick={() => {
-                setMode('signin');
-                setError(null);
-                setRateLimitWarning(null);
-              }}
+              onClick={() => switchMode('signin')}
               className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors ${
                 mode === 'signin'
                   ? 'bg-white text-slate-900 shadow-sm'
@@ -397,11 +449,7 @@ export function AuthScreen({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-                setRateLimitWarning(null);
-              }}
+              onClick={() => switchMode('signup')}
               className={`min-h-[40px] rounded-md text-xs font-semibold transition-colors ${
                 mode === 'signup'
                   ? 'bg-white text-slate-900 shadow-sm'

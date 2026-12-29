@@ -9,6 +9,7 @@ import {
   useGarageStore,
 } from './hooks/useGarageStore';
 import { isSupabaseConfigured, supabase } from './utils/supabase';
+import { LandingPage } from './components/LandingPage';
 import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { DashboardView } from './components/DashboardView';
@@ -22,13 +23,49 @@ import { JobDetailModal } from './components/JobDetailModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { Toast } from './components/ui/Toast';
 
+type PublicView = 'landing' | 'login' | 'signup';
+
 const OFFLINE_MODE_KEY = 'garageflow_offline_mode';
+const LANDING_PATH = '/';
 const LOGIN_PATH = '/login';
+const SIGNUP_PATH = '/signup';
+const DASHBOARD_PATH = '/dashboard';
+const PROTECTED_PATHS = new Set([
+  '/dashboard',
+  '/customers',
+  '/vehicles',
+  '/jobs',
+  '/payments',
+  '/invoices',
+]);
+
+function resolveInitialPublicView(pathname: string): {
+  view: PublicView;
+  needsLoginRedirect: boolean;
+} {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === SIGNUP_PATH) return { view: 'signup', needsLoginRedirect: false };
+  if (clean === LOGIN_PATH) return { view: 'login', needsLoginRedirect: false };
+  if (PROTECTED_PATHS.has(clean)) {
+    return { view: 'login', needsLoginRedirect: true };
+  }
+  return { view: 'landing', needsLoginRedirect: false };
+}
 
 function replaceUrlPath(path: string): void {
   try {
     if (window.location.pathname !== path) {
       window.history.replaceState(null, '', path);
+    }
+  } catch {
+    // Ignore history API restrictions in sandboxed iframes
+  }
+}
+
+function pushUrlPath(path: string): void {
+  try {
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path);
     }
   } catch {
     // Ignore history API restrictions in sandboxed iframes
@@ -41,6 +78,9 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [publicView, setPublicView] = useState<PublicView>(() =>
+    resolveInitialPublicView(window.location.pathname).view
+  );
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [sqlCopied, setSqlCopied] = useState(false);
@@ -52,6 +92,40 @@ export default function App() {
   const prevUserIdRef = useRef<string | null>(null);
   const manualSignOutRef = useRef(false);
 
+  const navigatePublic = useCallback((view: PublicView, useReplace = false) => {
+    setPublicView(view);
+    const targetPath =
+      view === 'signup'
+        ? SIGNUP_PATH
+        : view === 'login'
+        ? LOGIN_PATH
+        : LANDING_PATH;
+    if (useReplace) {
+      replaceUrlPath(targetPath);
+    } else {
+      pushUrlPath(targetPath);
+    }
+    try {
+      window.scrollTo({ top: 0 });
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Support browser back/forward buttons across /, /login, and /signup
+  useEffect(() => {
+    const handlePopState = () => {
+      if (session) return;
+      const resolved = resolveInitialPublicView(window.location.pathname);
+      setPublicView(resolved.view);
+      if (resolved.needsLoginRedirect) {
+        replaceUrlPath(LOGIN_PATH);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [session]);
+
   // Clean up any legacy offline-mode bypass flag and enforce real Supabase Auth session
   useEffect(() => {
     try {
@@ -60,13 +134,18 @@ export default function App() {
       // ignore
     }
 
+    const initialRoute = resolveInitialPublicView(window.location.pathname);
+
     if (!supabase || !isSupabaseConfigured) {
       setSession(null);
       setAuthError(
         'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env and reload.'
       );
+      if (initialRoute.needsLoginRedirect) {
+        setPublicView('login');
+        replaceUrlPath(LOGIN_PATH);
+      }
       setAuthReady(true);
-      replaceUrlPath(LOGIN_PATH);
       return;
     }
 
@@ -78,14 +157,21 @@ export default function App() {
         if (error) {
           setSession(null);
           setAuthError(`Unable to verify your login session: ${error.message}`);
+          setPublicView('login');
           replaceUrlPath(LOGIN_PATH);
         } else {
           prevUserIdRef.current = data.session?.user?.id || null;
           setSession(data.session);
           if (!data.session) {
-            replaceUrlPath(LOGIN_PATH);
-          } else if (window.location.pathname === LOGIN_PATH) {
-            replaceUrlPath('/');
+            setPublicView(initialRoute.view);
+            if (initialRoute.needsLoginRedirect) {
+              replaceUrlPath(LOGIN_PATH);
+            }
+          } else {
+            const p = window.location.pathname;
+            if (p === LANDING_PATH || p === LOGIN_PATH || p === SIGNUP_PATH) {
+              replaceUrlPath(DASHBOARD_PATH);
+            }
           }
         }
         setAuthReady(true);
@@ -98,7 +184,10 @@ export default function App() {
             ? `Authentication service error: ${err.message}`
             : 'Unable to reach Supabase authentication service.'
         );
-        replaceUrlPath(LOGIN_PATH);
+        if (initialRoute.needsLoginRedirect) {
+          setPublicView('login');
+          replaceUrlPath(LOGIN_PATH);
+        }
         setAuthReady(true);
       });
 
@@ -117,12 +206,14 @@ export default function App() {
         if (nextSession) {
           setAuthError(null);
           setAuthNotice(null);
-          if (window.location.pathname === LOGIN_PATH) {
-            replaceUrlPath('/');
+          const p = window.location.pathname;
+          if (p === LANDING_PATH || p === LOGIN_PATH || p === SIGNUP_PATH) {
+            replaceUrlPath(DASHBOARD_PATH);
           }
-        } else {
+        } else if (event === 'SIGNED_OUT') {
+          setPublicView('login');
           replaceUrlPath(LOGIN_PATH);
-          if (event === 'SIGNED_OUT' && !manualSignOutRef.current) {
+          if (!manualSignOutRef.current) {
             setAuthNotice('Your session has ended. Please sign in again.');
           }
         }
@@ -139,9 +230,16 @@ export default function App() {
   useEffect(() => {
     if (!authReady) return;
     if (!session) {
-      replaceUrlPath(LOGIN_PATH);
-    } else if (window.location.pathname === LOGIN_PATH) {
-      replaceUrlPath('/');
+      const resolved = resolveInitialPublicView(window.location.pathname);
+      if (resolved.needsLoginRedirect) {
+        setPublicView('login');
+        replaceUrlPath(LOGIN_PATH);
+      }
+    } else {
+      const p = window.location.pathname;
+      if (p === LANDING_PATH || p === LOGIN_PATH || p === SIGNUP_PATH) {
+        replaceUrlPath(DASHBOARD_PATH);
+      }
     }
   }, [authReady, session]);
 
@@ -289,6 +387,7 @@ export default function App() {
       }
       prevUserIdRef.current = null;
       setSession(null);
+      setPublicView('login');
       replaceUrlPath(LOGIN_PATH);
       if (signOutErrMsg) {
         setAuthError(signOutErrMsg);
@@ -343,11 +442,29 @@ export default function App() {
     );
   }
 
-  // Strictly block all dashboard and customer data until authenticated via Supabase Auth
+  // Strictly block all dashboard and customer data until authenticated via Supabase Auth.
+  // Public visitors land on LandingPage first; Get Started -> /signup; Login -> /login.
   if (!session) {
+    if (publicView === 'landing') {
+      return (
+        <>
+          <LandingPage
+            onGetStarted={() => navigatePublic('signup')}
+            onLogin={() => navigatePublic('login')}
+          />
+          <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        </>
+      );
+    }
+
     return (
       <>
         <AuthScreen
+          initialMode={publicView === 'signup' ? 'signup' : 'signin'}
+          onModeChange={(nextMode) =>
+            navigatePublic(nextMode === 'signup' ? 'signup' : 'login', true)
+          }
+          onBackHome={() => navigatePublic('landing')}
           onAuthSuccess={() => notify('Signed in — loading your cloud workshop')}
           initialError={authError}
           initialNotice={authNotice}
