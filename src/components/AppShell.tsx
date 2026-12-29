@@ -4,7 +4,7 @@ import {
   FileText,
   IndianRupee,
   LayoutDashboard,
-  LogIn,
+  Loader2,
   LogOut,
   Menu,
   Plus,
@@ -29,9 +29,9 @@ interface AppShellProps {
   userEmail?: string | null;
   cloudConnected?: boolean;
   cloudLoading?: boolean;
+  signingOut?: boolean;
   onSyncNow?: () => void;
   onSignOut?: () => void;
-  onOpenAuth?: () => void;
   banner?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -135,9 +135,9 @@ export function AppShell({
   userEmail,
   cloudConnected,
   cloudLoading,
+  signingOut,
   onSyncNow,
   onSignOut,
-  onOpenAuth,
   banner,
   children,
 }: AppShellProps) {
@@ -252,31 +252,24 @@ export function AppShell({
           <span>Reset sample data</span>
         </button>
 
-        {userEmail && onSignOut ? (
+        {onSignOut && (
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               onSignOut();
             }}
-            className="w-full min-h-[38px] px-3 py-1.5 rounded-lg flex items-center gap-2.5 text-xs font-medium text-slate-400 hover:text-red-300 hover:bg-white/5 transition-colors whitespace-nowrap"
+            disabled={signingOut}
+            className="w-full min-h-[40px] px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-semibold text-slate-100 bg-white/5 border border-white/15 hover:bg-red-500/15 hover:border-red-400/40 hover:text-red-200 disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span>Sign out</span>
+            {signingOut ? (
+              <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+            ) : (
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{signingOut ? 'Logging out...' : 'Logout'}</span>
           </button>
-        ) : onOpenAuth ? (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenAuth();
-            }}
-            className="w-full min-h-[38px] px-3 py-1.5 rounded-lg flex items-center gap-2.5 text-xs font-medium text-blue-300 hover:text-white hover:bg-white/5 transition-colors whitespace-nowrap"
-          >
-            <LogIn className="w-3.5 h-3.5 shrink-0" />
-            <span>Enable Cloud Sync</span>
-          </button>
-        ) : null}
+        )}
 
         <div className="flex items-center gap-3 pt-2 border-t border-white/10">
           <OwnerAvatar name={ownerName} />
@@ -336,18 +329,36 @@ export function AppShell({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onQuickNewJob}
-            className="min-h-[38px] px-3 py-1.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>New Job</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onQuickNewJob}
+              className="min-h-[38px] px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>New</span>
+            </button>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                disabled={signingOut}
+                aria-label="Logout"
+                className="min-h-[38px] px-2.5 py-1.5 bg-white/10 hover:bg-red-500/20 border border-white/15 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                {signingOut ? (
+                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <LogOut className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Logout</span>
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Desktop Context Top Bar */}
-        <header className="no-print hidden md:flex sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-8 items-center justify-between gap-8">
+        <header className="no-print hidden md:flex sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-8 items-center justify-between gap-6">
           <div className="flex items-center gap-2.5 text-sm min-w-0">
             <span className="text-slate-500 font-medium whitespace-nowrap shrink-0">
               {workshopName}
@@ -360,14 +371,36 @@ export function AppShell({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onQuickNewJob}
-            className="px-4 py-2 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>New Repair Job</span>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {userEmail && (
+              <span className="hidden lg:inline text-xs font-medium text-slate-500 max-w-[200px] truncate">
+                {userEmail}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onQuickNewJob}
+              className="px-4 py-2 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>New Repair Job</span>
+            </button>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                disabled={signingOut}
+                className="px-3.5 py-2 bg-white border border-slate-300 hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 text-sm font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              >
+                {signingOut ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : (
+                  <LogOut className="w-4 h-4 shrink-0" />
+                )}
+                <span>{signingOut ? 'Logging out...' : 'Logout'}</span>
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Scrollable Content Canvas */}

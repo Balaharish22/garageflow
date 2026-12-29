@@ -69,8 +69,9 @@ function parseSuggestedWaitSeconds(err: AuthErrorLike | null | undefined): numbe
 }
 
 interface AuthScreenProps {
-  onContinueOffline: () => void;
   onAuthSuccess?: () => void;
+  initialError?: string | null;
+  initialNotice?: string | null;
   existingLocalCount: {
     customers: number;
     vehicles: number;
@@ -79,8 +80,9 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({
-  onContinueOffline,
   onAuthSuccess,
+  initialError,
+  initialNotice,
   existingLocalCount,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -90,12 +92,20 @@ export function AuthScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError || null);
   const [rateLimitWarning, setRateLimitWarning] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(initialNotice || null);
   const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string | null>(
     null
   );
+
+  useEffect(() => {
+    if (initialError) setError(initialError);
+  }, [initialError]);
+
+  useEffect(() => {
+    if (initialNotice) setInfoMessage(initialNotice);
+  }, [initialNotice]);
 
   // Persistent 60-second cooldown to prevent repeated signup / confirmation email requests
   const [cooldownUntil, setCooldownUntil] = useState<number>(() =>
@@ -301,7 +311,10 @@ export function AuthScreen({
   };
 
   const submitDisabled =
-    loading || resending || (mode === 'signup' && isCooldownActive);
+    !isSupabaseConfigured ||
+    loading ||
+    resending ||
+    (mode === 'signup' && isCooldownActive);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
@@ -347,7 +360,7 @@ export function AuthScreen({
         </div>
 
         <p className="hidden lg:block text-xs text-slate-400">
-          GarageFlow · Multi-tenant cloud &amp; offline workspace
+          GarageFlow · Multi-tenant cloud workspace
         </p>
       </div>
 
@@ -406,6 +419,16 @@ export function AuthScreen({
             >
               <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>{rateLimitWarning}</span>
+            </div>
+          )}
+
+          {!isSupabaseConfigured && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700 leading-relaxed"
+            >
+              Supabase Auth is not configured. Set VITE_SUPABASE_URL and
+              VITE_SUPABASE_PUBLISHABLE_KEY in your environment to enable sign-in.
             </div>
           )}
 
@@ -551,16 +574,10 @@ export function AuthScreen({
             </p>
           )}
 
-          <div className="pt-4 border-t border-slate-200 space-y-2.5">
-            <button
-              type="button"
-              onClick={onContinueOffline}
-              className="w-full min-h-[44px] px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg transition-colors"
-            >
-              Continue with Local Storage (Offline)
-            </button>
-            {hasLocalRecords && (
-              <p className="text-[11px] text-slate-500 text-center">
+          {hasLocalRecords && (
+            <div className="pt-4 border-t border-slate-200">
+              <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                Existing device records are preserved (
                 <span className="font-mono tabular-nums">
                   {existingLocalCount.customers}
                 </span>{' '}
@@ -572,10 +589,10 @@ export function AuthScreen({
                 <span className="font-mono tabular-nums">
                   {existingLocalCount.jobs}
                 </span>{' '}
-                jobs saved on this device can be synced after sign-in.
+                jobs) and can be imported after you sign in.
               </p>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

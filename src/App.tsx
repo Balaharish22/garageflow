@@ -23,17 +23,24 @@ import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { Toast } from './components/ui/Toast';
 
 const OFFLINE_MODE_KEY = 'garageflow_offline_mode';
+const LOGIN_PATH = '/login';
+
+function replaceUrlPath(path: string): void {
+  try {
+    if (window.location.pathname !== path) {
+      window.history.replaceState(null, '', path);
+    }
+  } catch {
+    // Ignore history API restrictions in sandboxed iframes
+  }
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
-  const [offlineMode, setOfflineMode] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(OFFLINE_MODE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [sqlCopied, setSqlCopied] = useState(false);
@@ -43,25 +50,56 @@ export default function App() {
   }, []);
 
   const prevUserIdRef = useRef<string | null>(null);
+  const manualSignOutRef = useRef(false);
 
-  // Listen to Supabase Auth session changes
+  // Clean up any legacy offline-mode bypass flag and enforce real Supabase Auth session
   useEffect(() => {
+    try {
+      window.sessionStorage.removeItem(OFFLINE_MODE_KEY);
+    } catch {
+      // ignore
+    }
+
     if (!supabase || !isSupabaseConfigured) {
+      setSession(null);
+      setAuthError(
+        'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env and reload.'
+      );
       setAuthReady(true);
+      replaceUrlPath(LOGIN_PATH);
       return;
     }
 
     let mounted = true;
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!mounted) return;
-        prevUserIdRef.current = data.session?.user?.id || null;
-        setSession(data.session);
+        if (error) {
+          setSession(null);
+          setAuthError(`Unable to verify your login session: ${error.message}`);
+          replaceUrlPath(LOGIN_PATH);
+        } else {
+          prevUserIdRef.current = data.session?.user?.id || null;
+          setSession(data.session);
+          if (!data.session) {
+            replaceUrlPath(LOGIN_PATH);
+          } else if (window.location.pathname === LOGIN_PATH) {
+            replaceUrlPath('/');
+          }
+        }
         setAuthReady(true);
       })
-      .catch(() => {
-        if (mounted) setAuthReady(true);
+      .catch((err) => {
+        if (!mounted) return;
+        setSession(null);
+        setAuthError(
+          err instanceof Error
+            ? `Authentication service error: ${err.message}`
+            : 'Unable to reach Supabase authentication service.'
+        );
+        replaceUrlPath(LOGIN_PATH);
+        setAuthReady(true);
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
@@ -77,11 +115,15 @@ export default function App() {
         setSession(nextSession);
 
         if (nextSession) {
-          setOfflineMode(false);
-          try {
-            window.sessionStorage.removeItem(OFFLINE_MODE_KEY);
-          } catch {
-            // ignore
+          setAuthError(null);
+          setAuthNotice(null);
+          if (window.location.pathname === LOGIN_PATH) {
+            replaceUrlPath('/');
+          }
+        } else {
+          replaceUrlPath(LOGIN_PATH);
+          if (event === 'SIGNED_OUT' && !manualSignOutRef.current) {
+            setAuthNotice('Your session has ended. Please sign in again.');
           }
         }
       }
@@ -93,9 +135,19 @@ export default function App() {
     };
   }, []);
 
+  // Keep URL strictly synced with auth state once session check finishes
+  useEffect(() => {
+    if (!authReady) return;
+    if (!session) {
+      replaceUrlPath(LOGIN_PATH);
+    } else if (window.location.pathname === LOGIN_PATH) {
+      replaceUrlPath('/');
+    }
+  }, [authReady, session]);
+
   const store = useGarageStore({
     session,
-    offlineMode,
+    offlineMode: false,
     onSyncError: notify,
     onSyncSuccess: notify,
   });
@@ -200,41 +252,55 @@ export default function App() {
     setActiveRoute('invoices');
   }, []);
 
-  const handleContinueOffline = useCallback(() => {
-    setOfflineMode(true);
-    try {
-      window.sessionStorage.setItem(OFFLINE_MODE_KEY, 'true');
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const handleOpenAuth = useCallback(() => {
-    setOfflineMode(false);
-    try {
-      window.sessionStorage.removeItem(OFFLINE_MODE_KEY);
-    } catch {
-      // ignore
-    }
-  }, []);
-
   const handleSignOut = useCallback(async () => {
+    if (manualSignOutRef.current) return;
+    manualSignOutRef.current = true;
+    setSigningOut(true);
+    setAuthError(null);
+    setAuthNotice(null);
+
     const signingOutUserId = session?.user?.id || null;
-    store.clearUserCache(signingOutUserId);
-    resetUiSelectionState();
-    setOfflineMode(false);
+    let signOutErrMsg: string | null = null;
+
     try {
-      window.sessionStorage.removeItem(OFFLINE_MODE_KEY);
-    } catch {
-      // ignore
+      if (supabase) {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+          signOutErrMsg = `Logout encountered a server error (${error.message}), so your local session was cleared.`;
+          // Guarantee the browser's active Supabase session is removed even if server revoke failed
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        }
+      }
+    } catch (err) {
+      signOutErrMsg =
+        err instanceof Error
+          ? `Logout encountered a network error (${err.message}), so your local session was cleared.`
+          : 'Logout encountered a network error, so your local session was cleared.';
+      if (supabase) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      }
+    } finally {
+      clearUserCache(signingOutUserId);
+      resetUiSelectionState();
+      try {
+        window.sessionStorage.removeItem(OFFLINE_MODE_KEY);
+      } catch {
+        // ignore
+      }
+      prevUserIdRef.current = null;
+      setSession(null);
+      replaceUrlPath(LOGIN_PATH);
+      if (signOutErrMsg) {
+        setAuthError(signOutErrMsg);
+        notify(signOutErrMsg);
+      } else {
+        setAuthNotice('You have been logged out successfully.');
+        notify('Logged out successfully');
+      }
+      setSigningOut(false);
+      manualSignOutRef.current = false;
     }
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-    prevUserIdRef.current = null;
-    setSession(null);
-    notify('Signed out');
-  }, [session, store, resetUiSelectionState, notify]);
+  }, [session, resetUiSelectionState, notify]);
 
   const handleImportLocal = useCallback(async () => {
     const summary = await store.importLocalToCloud();
@@ -257,34 +323,38 @@ export default function App() {
   }, [notify]);
 
   const unclaimedLegacyCount = useMemo(() => {
-    if (session || offlineMode) return { customers: 0, vehicles: 0, jobs: 0 };
+    if (session) return { customers: 0, vehicles: 0, jobs: 0 };
     const legacy = readUnclaimedLegacyData();
     return {
       customers: legacy?.customers.length || 0,
       vehicles: legacy?.vehicles.length || 0,
       jobs: legacy?.jobs.length || 0,
     };
-  }, [session, offlineMode]);
+  }, [session]);
 
   if (!authReady) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm text-slate-600">
           <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
-          <span>Checking session...</span>
+          <span>Verifying login session...</span>
         </div>
       </div>
     );
   }
 
-  // Gate behind Supabase Auth when configured and user has not chosen offline mode
-  if (isSupabaseConfigured && !session && !offlineMode) {
+  // Strictly block all dashboard and customer data until authenticated via Supabase Auth
+  if (!session) {
     return (
-      <AuthScreen
-        onContinueOffline={handleContinueOffline}
-        onAuthSuccess={() => notify('Signed in — loading your cloud workshop')}
-        existingLocalCount={unclaimedLegacyCount}
-      />
+      <>
+        <AuthScreen
+          onAuthSuccess={() => notify('Signed in — loading your cloud workshop')}
+          initialError={authError}
+          initialNotice={authNotice}
+          existingLocalCount={unclaimedLegacyCount}
+        />
+        <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
+      </>
     );
   }
 
@@ -409,7 +479,7 @@ export default function App() {
     );
   }
 
-  const tenantRenderKey = session?.user?.id || (offlineMode ? 'offline' : 'anon');
+  const tenantRenderKey = session.user.id;
 
   return (
     <>
@@ -422,12 +492,12 @@ export default function App() {
         workshopName={store.workshopName}
         ownerName={store.ownerName}
         pendingJobsCount={pendingJobsCount}
-        userEmail={session?.user?.email || null}
+        userEmail={session.user.email || null}
         cloudConnected={store.cloudConnected}
         cloudLoading={store.cloudLoading}
-        onSyncNow={session ? () => void store.syncNow() : undefined}
-        onSignOut={session ? () => void handleSignOut() : undefined}
-        onOpenAuth={isSupabaseConfigured && !session ? handleOpenAuth : undefined}
+        signingOut={signingOut}
+        onSyncNow={() => void store.syncNow()}
+        onSignOut={() => void handleSignOut()}
         banner={topBanner}
       >
         {/* Show clean loading state on initial authenticated cloud fetch so stale local data never flashes */}
