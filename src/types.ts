@@ -41,7 +41,8 @@ export type PageRoute =
   | 'vehicles'
   | 'payments'
   | 'invoices'
-  | 'profile';
+  | 'profile'
+  | 'plans';
 
 export type PaymentMethod = 'Cash' | 'UPI' | 'Card';
 
@@ -119,6 +120,13 @@ export interface InvoiceRecord {
   notes?: string;
   updatedAt: string; // ISO string
 }
+
+export type WorkshopPlan = 'free' | 'starter' | 'pro';
+
+export const FREE_PLAN_CUSTOMER_LIMIT = 20;
+
+export const CUSTOMER_LIMIT_ERROR_MESSAGE =
+  'You have reached the 20 customer limit. Upgrade to Starter for unlimited customers.';
 
 export interface WorkshopDetails {
   name: string;

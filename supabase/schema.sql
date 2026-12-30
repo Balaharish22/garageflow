@@ -34,9 +34,28 @@ create table if not exists public.workshops (
   next_job_sequence integer not null default 1 check (next_job_sequence >= 1),
   next_payment_sequence integer not null default 1 check (next_payment_sequence >= 1),
   next_invoice_sequence integer not null default 1 check (next_invoice_sequence >= 1),
+  plan text not null default 'free' check (plan in ('free', 'starter', 'pro')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Safely add plan column when upgrading an existing deployment
+alter table public.workshops
+  add column if not exists plan text not null default 'free';
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'workshops_plan_check'
+      and conrelid = 'public.workshops'::regclass
+  ) then
+    alter table public.workshops
+      add constraint workshops_plan_check
+      check (plan in ('free', 'starter', 'pro'));
+  end if;
+end $$;
 
 create index if not exists idx_workshops_owner_id on public.workshops(owner_id);
 
@@ -62,6 +81,42 @@ drop trigger if exists trg_workshops_protect_owner on public.workshops;
 create trigger trg_workshops_protect_owner
   before update on public.workshops
   for each row execute function public.prevent_workshop_owner_change();
+
+-- Prevent authenticated/anonymous clients from spoofing or self-upgrading plan
+create or replace function public.enforce_default_workshop_plan_on_insert()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    new.plan := 'free';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_workshops_default_plan on public.workshops;
+create trigger trg_workshops_default_plan
+  before insert on public.workshops
+  for each row execute function public.enforce_default_workshop_plan_on_insert();
+
+create or replace function public.prevent_workshop_plan_client_change()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.plan is distinct from old.plan
+     and coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'Workshop plan cannot be changed directly by the client.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_workshops_protect_plan on public.workshops;
+create trigger trg_workshops_protect_plan
+  before update on public.workshops
+  for each row execute function public.prevent_workshop_plan_client_change();
 
 create table if not exists public.workshop_members (
   workshop_id uuid not null references public.workshops(id) on delete cascade,
@@ -219,6 +274,59 @@ drop trigger if exists trg_customers_updated_at on public.customers;
 create trigger trg_customers_updated_at
   before update on public.customers
   for each row execute function public.set_updated_at();
+
+-- Enforce Free Plan maximum of 20 customers per garage atomically on INSERT
+create or replace function public.enforce_free_plan_customer_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  ws_plan text;
+  current_count integer;
+begin
+  -- Permit updating an existing customer in the same garage (e.g. ON CONFLICT DO UPDATE)
+  if exists (
+    select 1
+    from public.customers c
+    where c.workshop_id = new.workshop_id
+      and c.id = new.id
+  ) then
+    return new;
+  end if;
+
+  -- Lock the garage row so concurrent inserts cannot bypass the 20-customer quota
+  select w.plan
+    into ws_plan
+  from public.workshops w
+  where w.id = new.workshop_id
+  for update;
+
+  if ws_plan is null then
+    raise exception 'Workshop not found.';
+  end if;
+
+  if lower(ws_plan) = 'free' then
+    select count(*)
+      into current_count
+    from public.customers c
+    where c.workshop_id = new.workshop_id;
+
+    if current_count >= 20 then
+      raise exception 'You have reached the 20 customer limit. Upgrade to Starter for unlimited customers.'
+        using errcode = 'P0001';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_customers_free_plan_limit on public.customers;
+create trigger trg_customers_free_plan_limit
+  before insert on public.customers
+  for each row execute function public.enforce_free_plan_customer_limit();
 
 -- ----------------------------------------------------------------------------
 -- 5. Vehicles

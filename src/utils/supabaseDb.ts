@@ -1,5 +1,7 @@
 import {
+  CUSTOMER_LIMIT_ERROR_MESSAGE,
   Customer,
+  FREE_PLAN_CUSTOMER_LIMIT,
   GarageStoreData,
   InvoiceRecord,
   PaymentMethod,
@@ -10,6 +12,7 @@ import {
   Vehicle,
   VehicleType,
   WorkshopDetails,
+  WorkshopPlan,
 } from '../types';
 import { derivePaymentStatus, getTodayISO } from './format';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -26,6 +29,7 @@ export interface SupabaseWorkshopRow {
   next_job_sequence: number;
   next_payment_sequence: number;
   next_invoice_sequence: number;
+  plan?: WorkshopPlan;
 }
 
 export type CloudTableName =
@@ -81,6 +85,31 @@ export class CloudSyncError extends Error {
   }
 }
 
+export class CustomerLimitError extends Error {
+  constructor(message = CUSTOMER_LIMIT_ERROR_MESSAGE) {
+    super(message);
+    this.name = 'CustomerLimitError';
+  }
+}
+
+function isCustomerLimitError(
+  error: { code?: string; message?: string } | null
+): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return msg.includes('20 customer limit');
+}
+
+function isMissingColumnError(
+  error: { code?: string; message?: string } | null,
+  columnName: string
+): boolean {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') return true;
+  const msg = (error.message || '').toLowerCase();
+  return msg.includes(columnName.toLowerCase()) && msg.includes('column');
+}
+
 function isSchemaMissingError(
   error: { code?: string; message?: string } | null
 ): boolean {
@@ -111,6 +140,9 @@ function formatSupabaseError(
   error: { code?: string; message?: string },
   context: string
 ): Error {
+  if (isCustomerLimitError(error)) {
+    return new CustomerLimitError(CUSTOMER_LIMIT_ERROR_MESSAGE);
+  }
   if (isSchemaMissingError(error)) {
     return new SchemaMissingError();
   }
@@ -695,6 +727,107 @@ export async function uploadWorkspaceToSupabase(
 
 // --- Individual Table CRUD ---
 
+function normalizeWorkshopPlan(raw: unknown): WorkshopPlan {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'starter' || val === 'pro') return val;
+  return 'free';
+}
+
+export async function fetchWorkshopPlanAndCustomerCount(
+  workshopId: string
+): Promise<{ plan: WorkshopPlan; customerCount: number }> {
+  const client = requireClient();
+  const wid = requireWorkshopId(workshopId);
+
+  const [planRes, countRes] = await Promise.all([
+    client.from('workshops').select('plan').eq('id', wid).maybeSingle(),
+    client
+      .from('customers')
+      .select('id', { count: 'exact', head: true })
+      .eq('workshop_id', wid),
+  ]);
+
+  if (countRes.error) {
+    throw formatSupabaseError(countRes.error, 'Count customers failed');
+  }
+
+  let plan: WorkshopPlan = 'free';
+  if (planRes.error) {
+    // Before supabase/customer_limit.sql is applied, default strictly to Free plan
+    if (!isMissingColumnError(planRes.error, 'plan')) {
+      throw formatSupabaseError(planRes.error, 'Load workshop plan failed');
+    }
+  } else if (planRes.data) {
+    plan = normalizeWorkshopPlan((planRes.data as Record<string, unknown>).plan);
+  }
+
+  return {
+    plan,
+    customerCount: countRes.count ?? 0,
+  };
+}
+
+/**
+ * Creates a new customer strictly inside the authenticated user's garage.
+ * Checks the garage's live plan & customer count before inserting, and also relies
+ * on the PostgreSQL BEFORE INSERT trigger in supabase/customer_limit.sql for atomic
+ * server-side enforcement.
+ */
+export async function dbCreateCustomer(
+  expectedUserId: string,
+  workshopId: string,
+  c: Customer
+): Promise<Customer> {
+  await verifyAuthenticatedUser(expectedUserId);
+  const wid = requireWorkshopId(workshopId);
+  const client = requireClient();
+
+  const { plan, customerCount } = await fetchWorkshopPlanAndCustomerCount(wid);
+  if (plan === 'free' && customerCount >= FREE_PLAN_CUSTOMER_LIMIT) {
+    throw new CustomerLimitError(CUSTOMER_LIMIT_ERROR_MESSAGE);
+  }
+
+  const { data, error } = await client
+    .from('customers')
+    .insert({
+      id: c.id,
+      workshop_id: wid,
+      name: c.name,
+      phone: c.phone,
+      address: c.address || '',
+      created_at: safeDate(c.createdAt),
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (isCustomerLimitError(error)) {
+      throw new CustomerLimitError(CUSTOMER_LIMIT_ERROR_MESSAGE);
+    }
+    throw formatSupabaseError(error, 'Save customer failed');
+  }
+
+  return mapCustomerFromDb(data as Record<string, unknown>);
+}
+
+/**
+ * Updates an existing customer strictly inside the authenticated user's garage.
+ * Uses UPDATE (not UPSERT) so editing existing customers at the 20-customer cap always works.
+ */
+export async function dbUpdateCustomer(workshopId: string, c: Customer) {
+  const wid = requireWorkshopId(workshopId);
+  const { error } = await requireClient()
+    .from('customers')
+    .update({
+      name: c.name,
+      phone: c.phone,
+      address: c.address || '',
+    })
+    .eq('workshop_id', wid)
+    .eq('id', c.id);
+  if (error) throw formatSupabaseError(error, 'Update customer failed');
+}
+
 export async function dbUpsertCustomer(workshopId: string, c: Customer) {
   const wid = requireWorkshopId(workshopId);
   const { error } = await requireClient()
@@ -710,7 +843,12 @@ export async function dbUpsertCustomer(workshopId: string, c: Customer) {
       },
       { onConflict: 'workshop_id,id' }
     );
-  if (error) throw formatSupabaseError(error, 'Save customer failed');
+  if (error) {
+    if (isCustomerLimitError(error)) {
+      throw new CustomerLimitError(CUSTOMER_LIMIT_ERROR_MESSAGE);
+    }
+    throw formatSupabaseError(error, 'Save customer failed');
+  }
 }
 
 export async function dbDeleteCustomer(workshopId: string, id: string) {

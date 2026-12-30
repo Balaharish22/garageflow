@@ -3,6 +3,7 @@ import {
   Bike,
   FileText,
   IndianRupee,
+  Layers,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -51,6 +52,7 @@ const NAV_ITEMS: {
   { id: 'payments', label: 'Payments', shortLabel: 'Payments', icon: IndianRupee },
   { id: 'invoices', label: 'Invoices', shortLabel: 'Invoices', icon: FileText },
   { id: 'profile', label: 'Workshop Profile', shortLabel: 'Profile', icon: Store },
+  { id: 'plans', label: 'Subscription Plans', shortLabel: 'Plans', icon: Layers },
 ];
 
 const MOBILE_BOTTOM_ITEMS: PageRoute[] = [
@@ -68,6 +70,7 @@ const ROUTE_TITLES: Record<PageRoute, string> = {
   payments: 'Payments',
   invoices: 'Invoices',
   profile: 'Workshop Profile',
+  plans: 'Subscription Plans',
 };
 
 function OwnerAvatar({ name }: { name: string }) {
@@ -439,7 +442,8 @@ export function AppShell({
             className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
               activeRoute === 'customers' ||
               activeRoute === 'vehicles' ||
-              activeRoute === 'profile'
+              activeRoute === 'profile' ||
+              activeRoute === 'plans'
                 ? 'text-brand-600'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
@@ -449,7 +453,8 @@ export function AppShell({
               className={`text-[11px] leading-none whitespace-nowrap ${
                 activeRoute === 'customers' ||
                 activeRoute === 'vehicles' ||
-                activeRoute === 'profile'
+                activeRoute === 'profile' ||
+                activeRoute === 'plans'
                   ? 'font-semibold'
                   : 'font-medium'
               }`}

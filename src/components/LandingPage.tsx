@@ -21,6 +21,7 @@ const FEATURE_TABLET_IMAGE =
 interface LandingPageProps {
   onGetStarted: () => void;
   onLogin: () => void;
+  onViewPlans?: () => void;
 }
 
 const SECONDARY_FEATURES = [
@@ -83,55 +84,53 @@ const PRICING_PLANS = [
     price: '₹0',
     period: '/month',
     label: 'Available now',
+    comingSoon: false,
     description:
-      'Core workshop tools to organize daily jobs and billing in a single garage.',
+      'Essential workshop tools for small motorcycle garages getting started.',
     features: [
-      'Customer & vehicle records',
-      'Repair job tracking with automatic job IDs',
-      'Cash, UPI & Card payment ledger',
-      'PDF invoice generation',
-      'Authenticated private cloud account',
+      'Maximum 20 customers',
+      'Basic customer, vehicle and repair job management',
+      'Basic invoices',
     ],
     highlighted: false,
     ctaLabel: 'Get Started',
   },
   {
     name: 'Starter',
-    price: '₹299',
+    price: '₹199',
     period: '/month',
-    label: 'Proposed price',
+    label: 'Coming Soon',
+    comingSoon: true,
     description:
-      'Planned tier for growing single-location motorcycle workshops handling higher volume.',
+      'Designed for growing single-location workshops handling daily repair volume.',
     features: [
-      'Everything in Free',
-      'Expanded monthly job history',
-      'Scheduled data export options',
-      'Custom invoice footer & tax notes',
-      'Email onboarding guidance',
+      'Unlimited customers, vehicles and repair jobs',
+      'PDF invoices',
+      'Basic analytics',
     ],
     highlighted: true,
-    ctaLabel: 'Get Started',
+    ctaLabel: 'Coming Soon',
   },
   {
     name: 'Pro',
-    price: '₹599',
+    price: '₹399',
     period: '/month',
-    label: 'Proposed price',
+    label: 'Coming Soon',
+    comingSoon: true,
     description:
-      'Planned tier for busy workshops with multiple mechanics or service bays.',
+      'Built for busy motorcycle workshops that need deeper reporting and exports.',
     features: [
-      'Everything in Starter',
-      'Multi-staff access & role controls',
-      'Multi-branch workshop workspace',
-      'Detailed service & revenue summaries',
-      'Priority support options',
+      'All Starter features',
+      'Advanced analytics',
+      'Pending payment reports',
+      'CSV data export',
     ],
     highlighted: false,
-    ctaLabel: 'Get Started',
+    ctaLabel: 'Coming Soon',
   },
 ];
 
-export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
+export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [featureImgFailed, setFeatureImgFailed] = useState(false);
 
@@ -423,9 +422,9 @@ export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
                 Simple plans for growing garages
               </h2>
               <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-                Start with a free account today. Starter and Pro reflect
-                proposed monthly pricing—no billing or card details are collected
-                right now.
+                Start with the Free plan today. Starter (₹199/month) and Pro
+                (₹399/month) are marked Coming Soon—no billing or card details
+                are collected right now.
               </p>
             </div>
 
@@ -442,8 +441,12 @@ export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
                   <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-lg font-bold">{plan.name}</h3>
                     <span
-                      className={`text-xs font-medium ${
-                        plan.highlighted ? 'text-blue-300' : 'text-slate-500'
+                      className={`text-xs font-semibold ${
+                        plan.highlighted
+                          ? 'text-blue-300'
+                          : plan.comingSoon
+                          ? 'text-brand-600'
+                          : 'text-slate-500'
                       }`}
                     >
                       {plan.label}
@@ -492,25 +495,46 @@ export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
                     ))}
                   </ul>
 
-                  <button
-                    type="button"
-                    onClick={onGetStarted}
-                    className={`mt-8 w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
-                      plan.highlighted
-                        ? 'bg-brand-600 hover:bg-brand-700 text-white'
-                        : 'bg-slate-900 hover:bg-navy-800 text-white'
-                    }`}
-                  >
-                    {plan.ctaLabel}
-                  </button>
+                  {plan.comingSoon ? (
+                    <div
+                      aria-disabled="true"
+                      className={`mt-8 w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center whitespace-nowrap ${
+                        plan.highlighted
+                          ? 'bg-white/10 text-blue-200 border border-white/15'
+                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}
+                    >
+                      Coming Soon
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onGetStarted}
+                      className="mt-8 w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap bg-brand-600 hover:bg-brand-700 text-white"
+                    >
+                      {plan.ctaLabel}
+                    </button>
+                  )}
                 </article>
               ))}
             </div>
 
-            <p className="mt-6 text-xs text-slate-500">
-              Note: Starter (₹299/month) and Pro (₹599/month) are proposed prices
-              only. All plans are subject to change before paid billing launches.
-            </p>
+            <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Note: Starter (₹199/month) and Pro (₹399/month) are marked Coming
+                Soon. No paid subscriptions are active or charged right now.
+              </p>
+              {onViewPlans && (
+                <button
+                  type="button"
+                  onClick={onViewPlans}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700 hover:underline whitespace-nowrap shrink-0 w-fit"
+                >
+                  <span>Compare all features</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              )}
+            </div>
           </div>
         </section>
 

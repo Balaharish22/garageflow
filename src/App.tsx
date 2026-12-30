@@ -19,18 +19,20 @@ import { JobsView } from './components/JobsView';
 import { PaymentsView } from './components/PaymentsView';
 import { InvoicesView } from './components/InvoicesView';
 import { WorkshopProfileView } from './components/WorkshopProfileView';
+import { SubscriptionPlansView } from './components/SubscriptionPlansView';
 import { JobFormModal } from './components/JobFormModal';
 import { JobDetailModal } from './components/JobDetailModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { Toast } from './components/ui/Toast';
 import { GarageFlowLogo } from './components/ui/GarageFlowLogo';
 
-type PublicView = 'landing' | 'login' | 'signup';
+type PublicView = 'landing' | 'login' | 'signup' | 'plans';
 
 const OFFLINE_MODE_KEY = 'garageflow_offline_mode';
 const LANDING_PATH = '/';
 const LOGIN_PATH = '/login';
 const SIGNUP_PATH = '/signup';
+const PLANS_PATH = '/plans';
 const DASHBOARD_PATH = '/dashboard';
 const PROTECTED_PATHS = new Set([
   '/dashboard',
@@ -49,6 +51,7 @@ function resolveInitialPublicView(pathname: string): {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === SIGNUP_PATH) return { view: 'signup', needsLoginRedirect: false };
   if (clean === LOGIN_PATH) return { view: 'login', needsLoginRedirect: false };
+  if (clean === PLANS_PATH) return { view: 'plans', needsLoginRedirect: false };
   if (PROTECTED_PATHS.has(clean)) {
     return { view: 'login', needsLoginRedirect: true };
   }
@@ -102,6 +105,8 @@ export default function App() {
         ? SIGNUP_PATH
         : view === 'login'
         ? LOGIN_PATH
+        : view === 'plans'
+        ? PLANS_PATH
         : LANDING_PATH;
     if (useReplace) {
       replaceUrlPath(targetPath);
@@ -455,6 +460,21 @@ export default function App() {
           <LandingPage
             onGetStarted={() => navigatePublic('signup')}
             onLogin={() => navigatePublic('login')}
+            onViewPlans={() => navigatePublic('plans')}
+          />
+          <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        </>
+      );
+    }
+
+    if (publicView === 'plans') {
+      return (
+        <>
+          <SubscriptionPlansView
+            mode="public"
+            onBackHome={() => navigatePublic('landing')}
+            onLogin={() => navigatePublic('login')}
+            onGetStarted={() => navigatePublic('signup')}
           />
           <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
         </>
@@ -646,6 +666,7 @@ export default function App() {
               <CustomersView
                 userId={session.user.id}
                 workshopId={store.workshopId}
+                workshopPlan={store.workshopPlan}
                 serviceHistoryVersion={store.serviceHistoryVersion}
                 customers={store.customers}
                 vehicles={store.vehicles}
@@ -656,6 +677,7 @@ export default function App() {
                 onQuickAddVehicle={handleQuickAddVehicle}
                 onQuickNewJob={(custId, vehId) => openNewJobModal(custId, vehId)}
                 onOpenJobDetail={(id) => setDetailJobId(id)}
+                onViewPlans={() => setActiveRoute('plans')}
                 onNotify={notify}
               />
             )}
@@ -732,6 +754,10 @@ export default function App() {
                 onProfileSaved={store.applyWorkshopProfile}
                 onNotify={notify}
               />
+            )}
+
+            {activeRoute === 'plans' && (
+              <SubscriptionPlansView mode="dashboard" />
             )}
           </>
         )}

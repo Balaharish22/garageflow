@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import {
   Customer,
   POPULAR_INDIAN_BRANDS,
@@ -22,7 +22,7 @@ interface JobFormModalProps {
   vehicles: Vehicle[];
   defaultCustomerId?: string;
   defaultVehicleId?: string;
-  onAddCustomer: (input: Omit<Customer, 'id' | 'createdAt'>) => Customer;
+  onAddCustomer: (input: Omit<Customer, 'id' | 'createdAt'>) => Promise<Customer>;
   onAddVehicle: (input: Omit<Vehicle, 'id' | 'createdAt'>) => Vehicle;
   onCreateJob: (input: Omit<RepairJob, 'id' | 'createdAt' | 'updatedAt'>) => RepairJob;
   onUpdateJob: (id: string, input: Partial<Omit<RepairJob, 'id' | 'createdAt'>>) => void;
@@ -64,6 +64,7 @@ export function JobFormModal({
   const [newCustName, setNewCustName] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
   const [newCustAddress, setNewCustAddress] = useState('');
+  const [savingQuickCustomer, setSavingQuickCustomer] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -110,25 +111,37 @@ export function JobFormModal({
     setError(null);
   };
 
-  const handleSaveQuickCustomer = () => {
+  const handleSaveQuickCustomer = async () => {
+    if (savingQuickCustomer) return;
     if (!newCustName.trim() || newCustPhone.replace(/\D/g, '').length < 10) {
       setError('Enter customer name and a valid 10-digit phone number.');
       return;
     }
-    const created = onAddCustomer({
-      name: newCustName.trim(),
-      phone: newCustPhone.trim(),
-      address: newCustAddress.trim() || 'Bengaluru',
-    });
-    setCustomerId(created.id);
-    setVehicleId('');
-    setNewCustName('');
-    setNewCustPhone('');
-    setNewCustAddress('');
-    setShowQuickCustomer(false);
-    setShowQuickVehicle(true);
+    setSavingQuickCustomer(true);
     setError(null);
-    onNotify(`Added customer ${created.name}`);
+    try {
+      const created = await onAddCustomer({
+        name: newCustName.trim(),
+        phone: newCustPhone.trim(),
+        address: newCustAddress.trim() || 'Bengaluru',
+      });
+      setCustomerId(created.id);
+      setVehicleId('');
+      setNewCustName('');
+      setNewCustPhone('');
+      setNewCustAddress('');
+      setShowQuickCustomer(false);
+      setShowQuickVehicle(true);
+      onNotify(`Added customer ${created.name}`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save customer right now.'
+      );
+    } finally {
+      setSavingQuickCustomer(false);
+    }
   };
 
   const handleSaveQuickVehicle = () => {
@@ -297,10 +310,16 @@ export function JobFormModal({
               />
               <button
                 type="button"
-                onClick={handleSaveQuickCustomer}
-                className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-navy-900 hover:bg-navy-800 rounded-lg transition-colors"
+                onClick={() => void handleSaveQuickCustomer()}
+                disabled={savingQuickCustomer}
+                className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-navy-900 hover:bg-navy-800 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 transition-colors"
               >
-                Save &amp; Select Customer
+                {savingQuickCustomer && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                )}
+                <span>
+                  {savingQuickCustomer ? 'Saving...' : 'Save & Select Customer'}
+                </span>
               </button>
             </div>
           ) : (
