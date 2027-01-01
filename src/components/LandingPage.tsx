@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Bike,
-  Check,
   FileText,
   IndianRupee,
   Mail,
@@ -21,7 +20,6 @@ const FEATURE_TABLET_IMAGE =
 interface LandingPageProps {
   onGetStarted: () => void;
   onLogin: () => void;
-  onViewPlans?: () => void;
 }
 
 const SECONDARY_FEATURES = [
@@ -78,59 +76,7 @@ const HOW_IT_WORKS_STEPS = [
   },
 ];
 
-const PRICING_PLANS = [
-  {
-    name: 'Free',
-    price: '₹0',
-    period: '/month',
-    label: 'Available now',
-    comingSoon: false,
-    description:
-      'Essential workshop tools for small motorcycle garages getting started.',
-    features: [
-      'Maximum 20 customers',
-      'Basic customer, vehicle and repair job management',
-      'Basic invoices',
-    ],
-    highlighted: false,
-    ctaLabel: 'Get Started',
-  },
-  {
-    name: 'Starter',
-    price: '₹199',
-    period: '/month',
-    label: 'Coming Soon',
-    comingSoon: true,
-    description:
-      'Designed for growing single-location workshops handling daily repair volume.',
-    features: [
-      'Unlimited customers, vehicles and repair jobs',
-      'PDF invoices',
-      'Basic analytics',
-    ],
-    highlighted: true,
-    ctaLabel: 'Coming Soon',
-  },
-  {
-    name: 'Pro',
-    price: '₹399',
-    period: '/month',
-    label: 'Coming Soon',
-    comingSoon: true,
-    description:
-      'Built for busy motorcycle workshops that need deeper reporting and exports.',
-    features: [
-      'All Starter features',
-      'Advanced analytics',
-      'Pending payment reports',
-      'CSV data export',
-    ],
-    highlighted: false,
-    ctaLabel: 'Coming Soon',
-  },
-];
-
-export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageProps) {
+export function LandingPage({ onGetStarted, onLogin }: LandingPageProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [featureImgFailed, setFeatureImgFailed] = useState(false);
 
@@ -164,12 +110,6 @@ export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageP
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               How It Works
-            </a>
-            <a
-              href="#pricing"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Pricing
             </a>
             <a
               href="#contact"
@@ -242,7 +182,7 @@ export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageP
                 </div>
 
                 <p className="text-xs text-slate-400 pt-1">
-                  Free account available · No payment gateway required · Private workshop data
+                  Completely free · Unlimited customers, vehicles &amp; jobs · Private workshop data
                 </p>
               </div>
 
@@ -408,146 +348,17 @@ export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageP
           </div>
         </section>
 
-        {/* Pricing Section */}
-        <section
-          id="pricing"
-          className="scroll-mt-16 bg-white py-16 sm:py-20 lg:py-24"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mb-10 sm:mb-12">
-              <p className="text-xs sm:text-sm font-semibold text-brand-600 mb-2">
-                Pricing
-              </p>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 text-balance">
-                Simple plans for growing garages
-              </h2>
-              <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-                Start with the Free plan today. Starter (₹199/month) and Pro
-                (₹399/month) are marked Coming Soon—no billing or card details
-                are collected right now.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-              {PRICING_PLANS.map((plan) => (
-                <article
-                  key={plan.name}
-                  className={`rounded-xl p-6 sm:p-7 flex flex-col h-full border ${
-                    plan.highlighted
-                      ? 'bg-navy-900 text-white border-navy-800'
-                      : 'bg-white text-slate-900 border-slate-200'
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="text-lg font-bold">{plan.name}</h3>
-                    <span
-                      className={`text-xs font-semibold ${
-                        plan.highlighted
-                          ? 'text-blue-300'
-                          : plan.comingSoon
-                          ? 'text-brand-600'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      {plan.label}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 flex items-baseline gap-1">
-                    <span className="font-mono tabular-nums text-3xl sm:text-4xl font-bold tracking-tight">
-                      {plan.price}
-                    </span>
-                    <span
-                      className={`text-sm ${
-                        plan.highlighted ? 'text-slate-300' : 'text-slate-500'
-                      }`}
-                    >
-                      {plan.period}
-                    </span>
-                  </div>
-
-                  <p
-                    className={`mt-3 text-sm leading-relaxed ${
-                      plan.highlighted ? 'text-slate-300' : 'text-slate-600'
-                    }`}
-                  >
-                    {plan.description}
-                  </p>
-
-                  <ul
-                    className={`mt-6 pt-6 border-t space-y-3 text-sm flex-1 ${
-                      plan.highlighted
-                        ? 'border-white/10 text-slate-200'
-                        : 'border-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {plan.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <Check
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            plan.highlighted
-                              ? 'text-blue-400'
-                              : 'text-brand-600'
-                          }`}
-                        />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  {plan.comingSoon ? (
-                    <div
-                      aria-disabled="true"
-                      className={`mt-8 w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center whitespace-nowrap ${
-                        plan.highlighted
-                          ? 'bg-white/10 text-blue-200 border border-white/15'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                      }`}
-                    >
-                      Coming Soon
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onGetStarted}
-                      className="mt-8 w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap bg-brand-600 hover:bg-brand-700 text-white"
-                    >
-                      {plan.ctaLabel}
-                    </button>
-                  )}
-                </article>
-              ))}
-            </div>
-
-            <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-slate-500">
-                Note: Starter (₹199/month) and Pro (₹399/month) are marked Coming
-                Soon. No paid subscriptions are active or charged right now.
-              </p>
-              {onViewPlans && (
-                <button
-                  type="button"
-                  onClick={onViewPlans}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700 hover:underline whitespace-nowrap shrink-0 w-fit"
-                >
-                  <span>Compare all features</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-
         {/* Closing CTA Band */}
         <section className="bg-navy-900 text-white border-t border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="max-w-xl">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-balance">
-                Ready to bring your workshop records into one place?
+                Every GarageFlow feature, completely free
               </h2>
               <p className="mt-2 text-sm sm:text-base text-slate-300">
-                Create a free GarageFlow account or sign in to access your
-                existing dashboard.
+                Manage unlimited customers, vehicles, repair jobs, payment records,
+                and PDF invoices in your private workshop account—no subscriptions
+                or feature limits.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
@@ -603,11 +414,6 @@ export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageP
                     How It Works
                   </a>
                 </li>
-                <li>
-                  <a href="#pricing" className="hover:text-white transition-colors">
-                    Pricing
-                  </a>
-                </li>
               </ul>
             </div>
 
@@ -650,7 +456,7 @@ export function LandingPage({ onGetStarted, onLogin, onViewPlans }: LandingPageP
 
           <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <p>© {new Date().getFullYear()} GarageFlow. All rights reserved.</p>
-            <p>Proposed Starter &amp; Pro pricing shown for planning.</p>
+            <p>Completely free for motorcycle repair workshops.</p>
           </div>
         </div>
       </footer>

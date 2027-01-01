@@ -10,7 +10,6 @@ import {
   RepairStatus,
   Vehicle,
   WorkshopDetails,
-  WorkshopPlan,
 } from '../types';
 import {
   DEFAULT_WORKSHOP_DETAILS,
@@ -29,7 +28,6 @@ import {
 } from '../utils/format';
 import {
   CloudDiagnostics,
-  CustomerLimitError,
   SchemaMissingError,
   UploadSummary,
   WorkshopProfileRecord,
@@ -259,7 +257,6 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     !session && offlineMode ? loadOfflineData() : EMPTY_WORKSHOP_DATA
   );
   const [workshopId, setWorkshopId] = useState<string | null>(null);
-  const [workshopPlan, setWorkshopPlan] = useState<WorkshopPlan>('free');
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
     session ? 'loading' : 'offline'
   );
@@ -442,12 +439,8 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
 
         const isCloudEmpty = !hasWorkshopRecords(remoteData);
 
-        const rawPlan = String(ws.plan || '').toLowerCase();
-        const resolvedPlan: WorkshopPlan =
-          rawPlan === 'starter' || rawPlan === 'pro' ? rawPlan : 'free';
         nextJobSequenceRef.current = Math.max(1, remoteData.nextJobSequence);
         setWorkshopId(ws.id);
-        setWorkshopPlan(resolvedPlan);
         setData(remoteData);
         setCloudStatus('synced');
         setLastSyncedAt(new Date().toISOString());
@@ -493,7 +486,6 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
       loadedUserIdRef.current = null;
       nextJobSequenceRef.current = 1;
       setWorkshopId(null);
-      setWorkshopPlan('free');
       setCloudStatus('offline');
       setCloudError(null);
       setLastSyncedAt(null);
@@ -510,7 +502,6 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
     // Immediately wipe previous user's in-memory records before fetching the new tenant
     nextJobSequenceRef.current = 1;
     setWorkshopId(null);
-    setWorkshopPlan('free');
     setData(EMPTY_WORKSHOP_DATA);
     setCloudError(null);
     setLastSyncedAt(null);
@@ -559,11 +550,6 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
       setCloudStatus('synced');
       return summary;
     } catch (err) {
-      if (err instanceof CustomerLimitError) {
-        setCloudStatus('synced');
-        onSyncError?.(err.message);
-        return null;
-      }
       reportError(err, 'Import failed');
       return null;
     } finally {
@@ -617,23 +603,13 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
         return saved;
       } catch (err) {
         if (loadedUserIdRef.current === activeUserId) {
-          setPendingWriteCount((c) => {
-            const next = Math.max(0, c - 1);
-            if (next === 0 && err instanceof CustomerLimitError) {
-              setCloudStatus('synced');
-            }
-            return next;
-          });
-        }
-        if (err instanceof CustomerLimitError) {
-          onSyncError?.(err.message);
-          throw err;
+          setPendingWriteCount((c) => Math.max(0, c - 1));
         }
         reportError(err, 'Save customer failed');
         throw err;
       }
     },
-    [session, workshopId, onSyncError, reportError]
+    [session, workshopId, reportError]
   );
 
   const updateCustomer = useCallback(
@@ -1141,7 +1117,6 @@ export function useGarageStore(options?: UseGarageStoreOptions) {
 
   return {
     workshopId,
-    workshopPlan,
     workshopName: data.workshopName,
     ownerName: data.ownerName,
     workshopDetails,

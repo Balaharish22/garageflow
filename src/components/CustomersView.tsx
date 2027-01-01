@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   Bike,
   Edit2,
@@ -14,12 +13,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CUSTOMER_LIMIT_ERROR_MESSAGE,
   Customer,
-  FREE_PLAN_CUSTOMER_LIMIT,
   RepairJob,
   Vehicle,
-  WorkshopPlan,
 } from '../types';
 import { formatDateShort, getTelHref } from '../utils/format';
 import { CustomerServiceHistory } from './CustomerServiceHistory';
@@ -29,7 +25,6 @@ import { ConfirmDialog } from './ui/ConfirmDialog';
 interface CustomersViewProps {
   userId: string;
   workshopId: string | null;
-  workshopPlan: WorkshopPlan;
   serviceHistoryVersion: number;
   customers: Customer[];
   vehicles: Vehicle[];
@@ -40,7 +35,6 @@ interface CustomersViewProps {
   onQuickAddVehicle: (customerId: string) => void;
   onQuickNewJob: (customerId: string, vehicleId?: string) => void;
   onOpenJobDetail: (jobId: string) => void;
-  onViewPlans?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -59,7 +53,6 @@ const EMPTY_FORM: FormState = {
 export function CustomersView({
   userId,
   workshopId,
-  workshopPlan,
   serviceHistoryVersion,
   customers,
   vehicles,
@@ -70,7 +63,6 @@ export function CustomersView({
   onQuickAddVehicle,
   onQuickNewJob,
   onOpenJobDetail,
-  onViewPlans,
   onNotify,
 }: CustomersViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -83,10 +75,6 @@ export function CustomersView({
   const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null);
   const [historyVehicleFilter, setHistoryVehicleFilter] = useState<string>('all');
   const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
-
-  const isFreePlan = workshopPlan === 'free';
-  const atCustomerLimit =
-    isFreePlan && customers.length >= FREE_PLAN_CUSTOMER_LIMIT;
 
   const openCustomerProfile = (customerId: string) => {
     setHistoryVehicleFilter('all');
@@ -136,7 +124,7 @@ export function CustomersView({
   const openAddModal = () => {
     setEditingCustomer(null);
     setForm(EMPTY_FORM);
-    setFormError(atCustomerLimit ? CUSTOMER_LIMIT_ERROR_MESSAGE : null);
+    setFormError(null);
     setFormOpen(true);
   };
 
@@ -158,12 +146,6 @@ export function CustomersView({
     const trimmedName = form.name.trim();
     const trimmedPhone = form.phone.trim();
     const trimmedAddress = form.address.trim();
-
-    if (!editingCustomer && atCustomerLimit) {
-      setFormError(CUSTOMER_LIMIT_ERROR_MESSAGE);
-      onNotify(CUSTOMER_LIMIT_ERROR_MESSAGE);
-      return;
-    }
 
     if (!trimmedName) {
       setFormError('Please enter the customer name.');
@@ -528,23 +510,8 @@ export function CustomersView({
             Customers
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            {isFreePlan ? (
-              <>
-                <span
-                  className={`font-mono tabular-nums font-medium ${
-                    atCustomerLimit ? 'text-amber-700' : 'text-slate-700'
-                  }`}
-                >
-                  {customers.length} / {FREE_PLAN_CUSTOMER_LIMIT}
-                </span>{' '}
-                customers · Free plan
-              </>
-            ) : (
-              <>
-                <span className="font-mono tabular-nums">{customers.length}</span>{' '}
-                {customers.length === 1 ? 'registered customer' : 'registered customers'}
-              </>
-            )}
+            <span className="font-mono tabular-nums">{customers.length}</span>{' '}
+            {customers.length === 1 ? 'registered customer' : 'registered customers'}
           </p>
         </div>
 
@@ -557,28 +524,6 @@ export function CustomersView({
           <span>Add Customer</span>
         </button>
       </div>
-
-      {/* Free Plan Customer Limit Notice */}
-      {atCustomerLimit && (
-        <div
-          role="status"
-          className="px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
-        >
-          <div className="flex items-start gap-2.5 text-amber-900">
-            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <p className="font-medium leading-snug">{CUSTOMER_LIMIT_ERROR_MESSAGE}</p>
-          </div>
-          {onViewPlans && (
-            <button
-              type="button"
-              onClick={onViewPlans}
-              className="min-h-[38px] px-3.5 py-1.5 bg-white border border-amber-300 hover:bg-amber-100/60 text-amber-900 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 w-fit"
-            >
-              View Plans
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Search Bar */}
       <div className="relative">
@@ -812,7 +757,7 @@ export function CustomersView({
             <button
               type="submit"
               form="customer-form"
-              disabled={savingCustomer || (!editingCustomer && atCustomerLimit)}
+              disabled={savingCustomer}
               className="min-h-[44px] sm:min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:bg-brand-600/60 disabled:cursor-not-allowed active:bg-brand-800 rounded-lg inline-flex items-center justify-center gap-2 transition-colors"
             >
               {savingCustomer && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
